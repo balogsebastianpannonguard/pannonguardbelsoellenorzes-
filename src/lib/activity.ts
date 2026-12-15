@@ -30,6 +30,7 @@ export const ACTIVITY = {
   "glossary.delete": "Szótárbejegyzés törlése",
   "editor.create": "Szerkesztett dokumentum létrehozása",
   "editor.delete": "Szerkesztett dokumentum törlése",
+  "editor.restore": "Szerkesztett dokumentum visszaállítása korábbi verzióra",
   "editor.export": "Szerkesztett dokumentum exportja",
   "external.send": "Adatküldés külső szolgáltatónak",
 } as const;

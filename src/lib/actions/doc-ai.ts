@@ -8,7 +8,7 @@ import { AiError, aiAvailable, aiText } from "@/lib/ai";
 import { takeQuota } from "@/lib/assistant";
 import { loadSource, sourceHtml } from "@/lib/doc-source";
 import { DOC_TASKS, type DocTask } from "@/lib/doc-tasks";
-import { editorDocs, type SourceType } from "@/lib/editor-docs";
+import { editorDocs, editorVersions, plainText, snapshotBeforeChange, type EditorVersion, type SourceType } from "@/lib/editor-docs";
 import { library } from "@/lib/library";
 import { markdownToHtml, sanitizeEditorHtml } from "@/lib/rich-text";
 import { requireUser } from "@/lib/session";
@@ -148,18 +148,68 @@ export async function newEditorDoc(): Promise<Result> {
   return { ok: true, id };
 }
 
-export async function saveEditorDoc(id: string, title: string, html: string): Promise<{ ok?: boolean; error?: string; savedAt?: string }> {
+export async function saveEditorDoc(id: string, title: string, html: string, manual = false): Promise<{ ok?: boolean; error?: string; savedAt?: string }> {
   await requireUser();
   if (!ObjectId.isValid(id)) return { error: "Ismeretlen dokumentum." };
   if (typeof html !== "string" || typeof title !== "string") return { error: "Hibás kérés." };
   if (html.length > 2_000_000) return { error: "A dokumentum túl nagy." };
-  const now = new Date();
-  const result = await (await editorDocs()).updateOne(
-    { _id: new ObjectId(id) },
-    { $set: { title: (title.trim() || "Névtelen dokumentum").slice(0, 160), html: sanitizeEditorHtml(html), updatedAt: now } },
+  const _id = new ObjectId(id);
+  const collection = await editorDocs();
+  const current = await collection.findOne({ _id }, { projection: { title: 1, html: 1, updatedAt: 1 } });
+  if (!current) return { error: "A dokumentum nem található." };
+  const next = { title: (title.trim() || "Névtelen dokumentum").slice(0, 160), html: sanitizeEditorHtml(html) };
+  // A felülírás előtti állapot bekerül a verziótörténetbe (a történet hibája nem akaszthatja meg a mentést).
+  await snapshotBeforeChange(current, next, manual && (current.html !== next.html || current.title !== next.title) ? "manual" : undefined).catch((error) =>
+    console.error("Verziómentési hiba:", (error as Error).name),
   );
-  if (!result.matchedCount) return { error: "A dokumentum nem található." };
+  const now = new Date();
+  await collection.updateOne({ _id }, { $set: { ...next, updatedAt: now } });
   return { ok: true, savedAt: now.toISOString() };
+}
+
+export type VersionRow = { id: string; savedAt: string; title: string; chars: number; snippet: string; reason: EditorVersion["reason"] };
+
+/** A dokumentum korábbi verziói, a legfrissebb elöl (a tartalom nélkül, rövid előnézettel). */
+export async function listEditorVersions(id: string): Promise<VersionRow[]> {
+  await requireUser();
+  if (!ObjectId.isValid(id)) return [];
+  const rows = await (await editorVersions()).find({ docId: new ObjectId(id) }).sort({ savedAt: -1 }).limit(60).toArray();
+  return rows.map((row) => {
+    const text = plainText(row.html);
+    return { id: String(row._id), savedAt: row.savedAt.toISOString(), title: row.title, chars: text.length, snippet: text.slice(0, 160), reason: row.reason };
+  });
+}
+
+/** Egy verzió teljes tartalma az előnézethez. */
+export async function getEditorVersion(id: string, versionId: string): Promise<{ title?: string; html?: string; error?: string }> {
+  await requireUser();
+  if (!ObjectId.isValid(id) || !ObjectId.isValid(versionId)) return { error: "Ismeretlen verzió." };
+  const version = await (await editorVersions()).findOne({ _id: new ObjectId(versionId), docId: new ObjectId(id) });
+  return version ? { title: version.title, html: sanitizeEditorHtml(version.html) } : { error: "A verzió nem található." };
+}
+
+/**
+ * Visszaállítás egy korábbi verzióra. A mostani állapot előbb maga is verzióként mentődik, így a visszaállítás
+ * is visszavonható.
+ */
+export async function restoreEditorVersion(id: string, versionId: string): Promise<{ ok?: boolean; title?: string; html?: string; savedAt?: string; error?: string }> {
+  await requireUser();
+  if (!ObjectId.isValid(id) || !ObjectId.isValid(versionId)) return { error: "Ismeretlen verzió." };
+  const _id = new ObjectId(id);
+  const collection = await editorDocs();
+  const [current, version] = await Promise.all([
+    collection.findOne({ _id }, { projection: { title: 1, html: 1, updatedAt: 1 } }),
+    (await editorVersions()).findOne({ _id: new ObjectId(versionId), docId: _id }),
+  ]);
+  if (!current) return { error: "A dokumentum nem található." };
+  if (!version) return { error: "A verzió nem található (lehet, hogy közben törlődött)." };
+  const next = { title: version.title, html: sanitizeEditorHtml(version.html) };
+  await snapshotBeforeChange(current, next, "restore");
+  const now = new Date();
+  await collection.updateOne({ _id }, { $set: { ...next, updatedAt: now } });
+  await recordActivity("editor.restore", { target: { type: "szerkesztett dokumentum", id, name: next.title }, detail: { verzió: version.savedAt.toISOString() } });
+  refresh();
+  return { ok: true, ...next, savedAt: now.toISOString() };
 }
 
 export async function deleteEditorDoc(id: string): Promise<Result> {
@@ -167,7 +217,10 @@ export async function deleteEditorDoc(id: string): Promise<Result> {
   if (!ObjectId.isValid(id)) return { error: "Ismeretlen dokumentum." };
   const doc = await (await editorDocs()).findOne({ _id: new ObjectId(id) }, { projection: { title: 1 } });
   const result = await (await editorDocs()).deleteOne({ _id: new ObjectId(id) });
-  if (result.deletedCount) await recordActivity("editor.delete", { target: { type: "szerkesztett dokumentum", id, name: doc?.title } });
+  if (result.deletedCount) {
+    await (await editorVersions()).deleteMany({ docId: new ObjectId(id) });
+    await recordActivity("editor.delete", { target: { type: "szerkesztett dokumentum", id, name: doc?.title } });
+  }
   refresh();
   return { ok: true };
 }

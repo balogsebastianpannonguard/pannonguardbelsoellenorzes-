@@ -3,9 +3,10 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import {
-  AlignCenter, AlignJustify, AlignLeft, AlignRight, Bold, Check, CloudUpload, Copy, FileDown, Heading1, Heading2, Heading3, Italic, List,
+  AlignCenter, AlignJustify, AlignLeft, AlignRight, Bold, Check, CloudUpload, Copy, FileDown, Heading1, Heading2, Heading3, History, Italic, List,
   ListOrdered, LoaderCircle, Pilcrow, Printer, Quote, Redo2, RemoveFormatting, Strikethrough, Trash2, Underline, Undo2, type LucideIcon,
 } from "lucide-react";
+import { VersionHistory } from "@/components/editor/version-history";
 import { Letterhead, LETTERHEAD_HTML } from "@/components/letterhead";
 import { buttonClass } from "@/components/ui";
 import { deleteEditorDoc, logEditorExport, saveEditorDoc } from "@/lib/actions/doc-ai";
@@ -55,6 +56,8 @@ export function PgEditor({ id, title: initialTitle, html, updatedAt }: { id: str
   const [status, setStatus] = useState<{ state: "saved" | "dirty" | "saving" | "error"; at?: string; error?: string }>({ state: "saved", at: updatedAt });
   const [formats, setFormats] = useState<Record<string, boolean | string>>({});
   const [copied, setCopied] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [notice, setNotice] = useState<string>();
   const [deleting, startDelete] = useTransition();
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const titleRef = useRef(title);
@@ -75,8 +78,9 @@ export function PgEditor({ id, title: initialTitle, html, updatedAt }: { id: str
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const saveAgain = useRef<() => Promise<void>>(async () => undefined);
-  const save = useCallback(async () => {
+  const saveAgain = useRef<(manual?: boolean) => Promise<void>>(async () => undefined);
+  /** `manual`: a „Mentés” gomb vagy a Ctrl+S – ilyenkor az előző állapot mindig bekerül a verziótörténetbe. */
+  const save = useCallback(async (manual = false) => {
     clearTimeout(timer.current);
     timer.current = undefined;
     if (savingNow.current) return;
@@ -86,7 +90,7 @@ export function PgEditor({ id, title: initialTitle, html, updatedAt }: { id: str
     setStatus({ state: "saving" });
     let result: Awaited<ReturnType<typeof saveEditorDoc>>;
     try {
-      result = await saveEditorDoc(id, titleRef.current, latestHtml.current);
+      result = await saveEditorDoc(id, titleRef.current, latestHtml.current, manual);
     } catch {
       result = { error: "A mentés nem sikerült (nincs kapcsolat?). Újrapróbálom a következő módosításnál." };
     }
@@ -108,11 +112,12 @@ export function PgEditor({ id, title: initialTitle, html, updatedAt }: { id: str
   }, [save]);
 
   const changed = useCallback(() => {
+    setNotice(undefined);
     if (bodyRef.current) latestHtml.current = bodyRef.current.innerHTML;
     pendingChange.current = true;
     setStatus((current) => (current.state === "saving" ? current : { state: "dirty" }));
     clearTimeout(timer.current);
-    timer.current = setTimeout(save, 1200);
+    timer.current = setTimeout(() => void save(), 1200);
   }, [save]);
 
   // Az oldal elhagyásakor (másik oldalra kattintás) a függő változás azonnal mentődik, még mielőtt a lap eltűnik.
@@ -231,8 +236,21 @@ table{border-collapse:collapse;width:100%}td,th{border:1px solid #9aa0aa;padding
           </span>
         </div>
         <div className="flex flex-wrap items-center gap-2 border-t border-white/8 px-1 pt-2">
-          <button type="button" onClick={save} className={buttonClass("secondary", "sm")}>
+          <button type="button" onClick={() => void save(true)} title="Mentés (Ctrl+S) – az előző állapot a verziók közé kerül" className={buttonClass("secondary", "sm")}>
             <CloudUpload size={15} aria-hidden /> Mentés
+          </button>
+          <button
+            type="button"
+            title="Korábbi állapotok megtekintése és visszaállítása"
+            onClick={async () => {
+              // A függő változás előbb mentődik, hogy a történet a legfrissebb állapotot is tartalmazza.
+              if (pendingChange.current) await save();
+              setNotice(undefined);
+              setHistoryOpen(true);
+            }}
+            className={buttonClass("secondary", "sm")}
+          >
+            <History size={15} aria-hidden /> Verziók
           </button>
           <button
             type="button"
@@ -263,6 +281,31 @@ table{border-collapse:collapse;width:100%}td,th{border:1px solid #9aa0aa;padding
           </button>
         </div>
       </div>
+
+      {notice && (
+        <p role="status" className="mx-auto flex w-full max-w-[52rem] items-center gap-2 rounded-xl border border-mint/25 bg-mint/8 px-4 py-2.5 text-sm text-mint-bright print:hidden">
+          <Check size={15} aria-hidden className="shrink-0" /> {notice}
+        </p>
+      )}
+      {historyOpen && (
+        <VersionHistory
+          docId={id}
+          onClose={() => setHistoryOpen(false)}
+          onRestored={({ title: restoredTitle, html: restoredHtml, savedAt }) => {
+            // A szerkesztő tartalma a visszaállított verzióra cserélődik; függő mentés nincs.
+            clearTimeout(timer.current);
+            timer.current = undefined;
+            pendingChange.current = false;
+            if (bodyRef.current) bodyRef.current.innerHTML = restoredHtml || "<p><br></p>";
+            latestHtml.current = restoredHtml;
+            titleRef.current = restoredTitle;
+            setTitle(restoredTitle);
+            setStatus({ state: "saved", at: savedAt });
+            setHistoryOpen(false);
+            setNotice("A dokumentum visszaállt a kiválasztott verzióra. Az előző állapotot a Verziók között megtalálod.");
+          }}
+        />
+      )}
 
       <article className="pg-editor-page mx-auto w-full max-w-[52rem] rounded-2xl bg-white px-8 py-10 text-[#14182b] shadow-[0_30px_80px_-30px_rgb(0_0_0/0.8)] sm:px-14 sm:py-14 print:max-w-none print:rounded-none print:p-0 print:shadow-none">
         <Letterhead />
@@ -301,7 +344,7 @@ table{border-collapse:collapse;width:100%}td,th{border:1px solid #9aa0aa;padding
           onKeyDown={(event) => {
             if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "s") {
               event.preventDefault();
-              save();
+              void save(true);
             }
           }}
           className="pg-editor-body mt-5 min-h-[30rem] outline-none"
