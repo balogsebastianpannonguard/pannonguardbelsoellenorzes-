@@ -25,7 +25,8 @@ import {
   TriangleAlert,
   type LucideIcon,
 } from "lucide-react";
-import { Panel, Pill, type Tone } from "@/components/ui";
+import { Mascot } from "@/components/pajzs/mascot";
+import { Pill, type Tone } from "@/components/ui";
 import { formatShortDate, formatStamp, greeting } from "@/lib/dates";
 import { loadInsights } from "@/lib/insights";
 import { sizeLabel } from "@/lib/library";
@@ -147,13 +148,25 @@ async function Overview({ searchParams }: Pick<PageProps<"/">, "searchParams">) 
     szerkeszto: { value: pulse.editor, unit: "dokumentum" },
   };
 
-  const kpis: { label: string; value: string; note: string; icon: LucideIcon; tone: string; href: string }[] = [
+  const heroOk = anomalies.errors === 0 && findings.overdue === 0 && changedLaws.length === 0;
+  const heroLine = anomalies.errors
+    ? `${anomalies.errors} sürgős teendő vár – nézzük át együtt!`
+    : findings.overdue
+      ? `${findings.overdue} határidő lejárt, érdemes ezzel kezdeni.`
+      : changedLaws.length
+        ? `${changedLaws.length} jogszabály változott – nézd meg, érint-e minket.`
+        : empty
+          ? "Szia! Kezdjük egy dokumentummal?"
+          : "Minden rendben, szép munka!";
+
+  const kpis: { label: string; value: string; note: string; icon: LucideIcon; rgb: string; share: number; href: string }[] = [
     {
       label: "Nyitott megállapítás",
       value: String(findings.open),
       note: findings.overdue ? `${findings.overdue} lejárt határidejű` : findings.open ? "Nincs lejárt határidő" : "Nincs nyitott megállapítás",
       icon: findings.overdue ? CircleAlert : SearchX,
-      tone: findings.overdue ? "text-amber-300" : "text-white",
+      rgb: findings.overdue ? "252 211 77" : "110 231 183",
+      share: findings.total ? (findings.open / findings.total) * 100 : 0,
       href: "/hianyossagok",
     },
     {
@@ -165,7 +178,8 @@ async function Overview({ searchParams }: Pick<PageProps<"/">, "searchParams">) 
           : `Következő határidő: ${formatShortDate(nextTender.deadline)}`
         : "Nincs folyamatban lévő pályázat",
       icon: FolderKanban,
-      tone: nextTender && nextTender.daysLeft < 0 ? "text-amber-300" : "text-violet-bright",
+      rgb: nextTender && nextTender.daysLeft < 0 ? "252 211 77" : "167 139 250",
+      share: nextTender ? nextTender.progress : 0,
       href: "/palyazatok",
     },
     {
@@ -173,7 +187,8 @@ async function Overview({ searchParams }: Pick<PageProps<"/">, "searchParams">) 
       value: String(recommendations.draft),
       note: findings.open ? `A nyitottak ${recommendations.coveragePct}%-ához van javaslat` : `${recommendations.approved} jóváhagyott javaslat`,
       icon: Lightbulb,
-      tone: "text-mint-bright",
+      rgb: "94 234 212",
+      share: recommendations.coveragePct,
       href: "/javaslatok",
     },
     {
@@ -181,7 +196,8 @@ async function Overview({ searchParams }: Pick<PageProps<"/">, "searchParams">) 
       value: String(pulse.library),
       note: pulse.recent[0] ? `Legutóbb: ${formatStamp(pulse.recent[0].uploadedAt)}` : "Még nincs feltöltött irat",
       icon: FileText,
-      tone: "text-white",
+      rgb: "125 211 252",
+      share: Math.min(100, pulse.library * 10),
       href: "/dokumentumok",
     },
   ];
@@ -200,53 +216,81 @@ async function Overview({ searchParams }: Pick<PageProps<"/">, "searchParams">) 
         </div>
       )}
 
-      {/* Fejléc: üdvözlés, gyors műveletek, a nap állapota */}
-      <section className="pg-panel pg-hairline pg-rise relative overflow-hidden rounded-[1.75rem]">
-        <div aria-hidden className="pointer-events-none absolute -top-32 -right-24 size-[26rem] rounded-full bg-violet/20 blur-3xl" />
-        <div aria-hidden className="pointer-events-none absolute -bottom-40 left-1/4 size-80 rounded-full bg-mint/12 blur-3xl" />
-        <div aria-hidden className="pg-dots pointer-events-none absolute inset-0" />
-        <div className="relative grid lg:grid-cols-[minmax(0,1fr)_21rem]">
-          <div className="p-7 sm:p-10">
-            <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[0.7rem] font-semibold tracking-[0.22em] text-mint uppercase">
+      {/* Fejléc: üdvözlés, gyors műveletek, Pajzs és a nap állapota */}
+      <section className="pg-hero pg-rise">
+        <div className="absolute inset-0 overflow-hidden rounded-[2rem]" aria-hidden>
+          <div className="pg-hero-aurora -top-28 right-[8%] size-[24rem] bg-violet/35" />
+          <div className="pg-hero-aurora -bottom-36 left-[12%] size-[22rem] bg-mint/25 [animation-delay:-6s]" />
+          <div className="pg-hero-aurora top-1/3 left-1/2 size-56 bg-violet-bright/15 [animation-delay:-10s]" />
+          <div className="pg-dots absolute inset-0" />
+          {[
+            ["12%", "18%", "0s"],
+            ["34%", "72%", "1.1s"],
+            ["58%", "12%", "2.2s"],
+            ["71%", "58%", "0.6s"],
+            ["88%", "30%", "1.7s"],
+            ["47%", "86%", "2.8s"],
+          ].map(([left, top, delay]) => (
+            <span key={left} className="pg-spark" style={{ left, top, animationDelay: delay }} />
+          ))}
+        </div>
+        <div className="relative grid lg:grid-cols-[minmax(0,1fr)_23rem]">
+          <div className="p-7 sm:p-10 lg:p-12">
+            <p className="inline-flex flex-wrap items-center gap-x-3 gap-y-1 rounded-full border border-mint/25 bg-mint/8 px-3.5 py-1.5 text-[0.68rem] font-semibold tracking-[0.2em] text-mint-bright uppercase">
+              <span className="relative flex size-2">
+                <span className="pg-live absolute inset-0 rounded-full bg-mint" />
+                <span className="relative size-2 rounded-full bg-mint" />
+              </span>
               Belső ellenőrzés
               <span aria-hidden className="h-3 w-px bg-mint/30" />
-              <span className="text-white/50">{today.format(now)}</span>
+              <span className="text-white/60">{today.format(now)}</span>
             </p>
-            <h1 className="mt-5 font-display text-4xl leading-[1.08] font-semibold tracking-tight sm:text-5xl">
-              {greeting(now)},
+            <h1 className="mt-6 font-display text-[2.75rem] leading-[1.02] font-semibold tracking-tight sm:text-6xl">
+              <span className="text-white">{greeting(now)},</span>
               <br />
-              <span className="pg-accent-text">{user.firstName}!</span>
+              <span className="pg-headline">{user.firstName}!</span>
             </h1>
-            <p className="mt-5 max-w-xl leading-relaxed text-white/60">
+            <p className="mt-6 max-w-xl text-lg leading-relaxed text-white/65">
               {empty
                 ? "Itt látod majd egy helyen a teendőket, a határidőket és a megállapítások állását. Kezdd egy dokumentum feltöltésével vagy az első megállapítás rögzítésével."
                 : todo
                   ? `Ma ${anomalies.errors ? `${anomalies.errors} sürgős teendő` : ""}${anomalies.errors && anomalies.warnings ? " és " : ""}${anomalies.warnings ? `${anomalies.warnings} figyelmeztetés` : ""} vár rád. Lent tételesen látod, mi a legfontosabb.`
                   : "Nincs sürgős teendő: minden határidő rendben, a megállapítások kézben vannak."}
             </p>
-            <div className="mt-7 flex flex-wrap gap-2.5">
+            <div className="mt-8 flex flex-wrap gap-3">
               {QUICK.map(({ href, label, icon: Icon }, index) => (
                 <Link
                   key={href}
                   href={href}
                   className={
                     index === 0
-                      ? "pg-button inline-flex h-11 items-center gap-2 rounded-xl px-5 text-sm font-semibold"
-                      : "inline-flex h-11 items-center gap-2 rounded-xl border border-white/12 bg-white/4 px-4 text-sm font-medium text-white/80 transition hover:bg-white/8 hover:text-white"
+                      ? "pg-button inline-flex h-12 items-center gap-2 rounded-2xl px-6 font-semibold"
+                      : "inline-flex h-12 items-center gap-2 rounded-2xl border border-white/14 bg-white/5 px-5 font-medium text-white/85 backdrop-blur transition hover:-translate-y-0.5 hover:border-mint/40 hover:bg-white/10 hover:text-white"
                   }
                 >
-                  <Icon size={16} aria-hidden /> {label}
+                  <Icon size={17} aria-hidden /> {label}
                 </Link>
               ))}
             </div>
           </div>
 
-          <div className="flex flex-col justify-center gap-5 border-t border-white/8 bg-ink-950/35 p-7 sm:p-8 lg:border-t-0 lg:border-l">
-            <div className="flex items-center gap-5">
+          <div className="relative flex flex-col gap-6 border-t border-white/8 bg-ink-950/40 p-7 sm:p-8 lg:rounded-r-[2rem] lg:border-t-0 lg:border-l">
+            <div className="flex items-end gap-3">
+              <span className="relative shrink-0">
+                <span aria-hidden className="absolute inset-2 rounded-full bg-mint/30 blur-2xl" />
+                <span className="relative block">
+                  <Mascot size={104} mood={heroOk ? "happy" : "idle"} float />
+                </span>
+              </span>
+              <p className="pg-pop relative mb-5 rounded-2xl rounded-bl-md border border-mint/30 bg-ink-900/90 px-4 py-2.5 text-sm leading-snug text-white/90 shadow-xl shadow-black/40">
+                {heroLine}
+              </p>
+            </div>
+            <div className="flex items-center gap-5 rounded-2xl border border-white/8 bg-white/3 p-4">
               <Ring percent={findings.closedPct} id="closed" />
-              <div>
+              <div className="min-w-0">
                 <p className="text-[0.65rem] font-semibold tracking-[0.2em] text-white/40 uppercase">Lezárási arány</p>
-                <p className="mt-1 font-display text-xl font-semibold">{findings.total ? `${findings.total} megállapítás` : "Nincs megállapítás"}</p>
+                <p className="mt-1 font-display text-lg leading-tight font-semibold">{findings.total ? `${findings.total} megállapítás` : "Nincs megállapítás"}</p>
                 <p className="text-sm text-white/50">{findings.total ? `${findings.open} nyitott vagy folyamatban` : "Az első rögzítése után látszik"}</p>
               </div>
             </div>
@@ -261,18 +305,23 @@ async function Overview({ searchParams }: Pick<PageProps<"/">, "searchParams">) 
 
       {/* Mutatók */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {kpis.map(({ label, value, note, icon: Icon, tone, href }, index) => (
-          <Link key={label} href={href} className="pg-card pg-tile pg-rise group relative block overflow-hidden rounded-2xl p-5" style={{ animationDelay: `${0.08 + index * 0.05}s` }}>
+        {kpis.map(({ label, value, note, icon: Icon, rgb, share, href }, index) => (
+          <Link key={label} href={href} className="pg-kpi pg-rise group block p-5" style={{ "--tone": rgb, animationDelay: `${0.08 + index * 0.06}s` } as React.CSSProperties}>
             <div className="flex items-center justify-between gap-3">
-              <p className="text-[0.68rem] font-semibold tracking-[0.16em] text-white/45 uppercase">{label}</p>
-              <span className={`grid size-8 place-items-center rounded-lg bg-white/5 ring-1 ring-white/8 ring-inset ${tone}`}>
-                <Icon size={15} aria-hidden />
+              <p className="text-[0.68rem] font-semibold tracking-[0.16em] text-white/55 uppercase">{label}</p>
+              <span className="pg-kpi-chip grid size-10 place-items-center rounded-xl">
+                <Icon size={18} aria-hidden />
               </span>
             </div>
-            <p className={`mt-4 font-display text-[2rem] leading-none font-semibold tabular-nums ${tone}`}>{value}</p>
-            <div className="mt-4 flex items-center justify-between gap-2 border-t border-white/6 pt-3">
-              <p className="truncate text-xs text-white/45">{note}</p>
-              <ArrowUpRight size={14} aria-hidden className="shrink-0 text-white/25 transition group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-mint" />
+            <p className="pg-kpi-value mt-3 font-display text-6xl leading-none font-semibold tabular-nums" style={{ animationDelay: `${0.2 + index * 0.06}s` }}>
+              {value}
+            </p>
+            <div className="mt-5 h-1 overflow-hidden rounded-full bg-white/8">
+              <div className="pg-grow h-full rounded-full" style={{ width: `${Math.max(share, 4)}%`, background: `linear-gradient(90deg, rgb(${rgb} / 0.4), rgb(${rgb}))` }} />
+            </div>
+            <div className="mt-3 flex items-center justify-between gap-2">
+              <p className="truncate text-xs text-white/55">{note}</p>
+              <ArrowUpRight size={15} aria-hidden className="shrink-0 text-white/30 transition group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-white" />
             </div>
           </Link>
         ))}
@@ -280,7 +329,7 @@ async function Overview({ searchParams }: Pick<PageProps<"/">, "searchParams">) 
 
       {/* Teendők + határidők */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
-        <Panel
+        <Glass
           title="Teendők"
           icon={ListChecks}
           action={
@@ -329,9 +378,9 @@ async function Overview({ searchParams }: Pick<PageProps<"/">, "searchParams">) 
               )}
             </>
           )}
-        </Panel>
+        </Glass>
 
-        <Panel title="Pályázati határidők" icon={CalendarClock} action={<Link href="/palyazatok" className="text-sm font-medium text-mint hover:text-mint-bright">Mind</Link>}>
+        <Glass title="Pályázati határidők" icon={CalendarClock} action={<Link href="/palyazatok" className="text-sm font-medium text-mint hover:text-mint-bright">Mind</Link>}>
           {tenders.items.length === 0 ? (
             <p className="py-6 text-center text-sm text-white/50">Nincs folyamatban lévő pályázat.</p>
           ) : (
@@ -361,12 +410,12 @@ async function Overview({ searchParams }: Pick<PageProps<"/">, "searchParams">) 
               })}
             </ul>
           )}
-        </Panel>
+        </Glass>
       </div>
 
       {/* Megállapítások + friss iratok + jogszabályok */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-        <Panel title="Megállapítások" icon={TrendingUp} action={<Link href="/hianyossagok" className="text-sm font-medium text-mint hover:text-mint-bright">Megnyitás</Link>}>
+        <Glass title="Megállapítások" icon={TrendingUp} action={<Link href="/hianyossagok" className="text-sm font-medium text-mint hover:text-mint-bright">Megnyitás</Link>}>
           <p className="text-xs font-semibold tracking-[0.14em] text-white/40 uppercase">Nyitottak súlyosság szerint</p>
           <ul className="mt-3 space-y-2.5">
             {findings.severity.map((item) => (
@@ -395,9 +444,9 @@ async function Overview({ searchParams }: Pick<PageProps<"/">, "searchParams">) 
             <span>{findings.trend[0]?.label}</span>
             <span>ezen a héten</span>
           </p>
-        </Panel>
+        </Glass>
 
-        <Panel title="Legutóbbi iratok" icon={FileText} action={<Link href="/dokumentumok" className="text-sm font-medium text-mint hover:text-mint-bright">Mind</Link>}>
+        <Glass title="Legutóbbi iratok" icon={FileText} action={<Link href="/dokumentumok" className="text-sm font-medium text-mint hover:text-mint-bright">Mind</Link>}>
           {pulse.recent.length === 0 ? (
             <div className="grid place-items-center py-8 text-center">
               <p className="text-sm text-white/50">Még nincs feltöltött irat.</p>
@@ -425,9 +474,9 @@ async function Overview({ searchParams }: Pick<PageProps<"/">, "searchParams">) 
               ))}
             </ul>
           )}
-        </Panel>
+        </Glass>
 
-        <Panel title="Jogszabályfigyelő" icon={Scale} action={<Link href="/jogszabalyok" className="text-sm font-medium text-mint hover:text-mint-bright">Megnyitás</Link>}>
+        <Glass title="Jogszabályfigyelő" icon={Scale} action={<Link href="/jogszabalyok" className="text-sm font-medium text-mint hover:text-mint-bright">Megnyitás</Link>}>
           {legal.length === 0 ? (
             <p className="py-6 text-center text-sm text-white/50">Még nincs figyelt jogszabály.</p>
           ) : (
@@ -453,7 +502,7 @@ async function Overview({ searchParams }: Pick<PageProps<"/">, "searchParams">) 
               </ul>
             </>
           )}
-        </Panel>
+        </Glass>
       </div>
 
       {/* Munkaterületek */}
@@ -466,7 +515,7 @@ async function Overview({ searchParams }: Pick<PageProps<"/">, "searchParams">) 
           {MODULES.map(({ slug, number, icon: Icon, title, summary }, index) => {
             const count = counts[slug];
             return (
-              <Link key={slug} href={`/${slug}`} className="pg-card pg-module pg-rise group relative flex flex-col overflow-hidden rounded-2xl p-5" style={{ animationDelay: `${0.2 + index * 0.04}s` }}>
+              <Link key={slug} href={`/${slug}`} className="pg-work pg-rise group relative flex flex-col overflow-hidden p-5" style={{ animationDelay: `${0.2 + index * 0.04}s` }}>
                 <span aria-hidden className="pointer-events-none absolute -top-2 right-4 font-display text-[4.5rem] leading-none font-bold text-white/[0.035] transition-colors group-hover:text-mint/[0.09]">
                   {number}
                 </span>
@@ -538,6 +587,24 @@ async function Overview({ searchParams }: Pick<PageProps<"/">, "searchParams">) 
         </div>
       </details>
     </div>
+  );
+}
+
+/** Fénylő szegélyű blokk címmel és ikonnal (a főoldal paneljei). */
+function Glass({ title, icon: Icon, action, children }: { title: string; icon: LucideIcon; action?: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <section className="pg-glass min-w-0 p-5 sm:p-6">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <h2 className="flex items-center gap-3 font-display text-lg font-semibold">
+          <span className="grid size-9 place-items-center rounded-xl bg-linear-to-br from-mint/30 to-violet/20 text-mint-bright ring-1 ring-mint/25 ring-inset">
+            <Icon size={17} aria-hidden />
+          </span>
+          {title}
+        </h2>
+        {action}
+      </div>
+      {children}
+    </section>
   );
 }
 
