@@ -33,6 +33,10 @@ export async function sendMail({
     secure,
     requireTLS: !secure,
     auth: { user: EMAIL_USER!, pass: EMAIL_PASS! },
+    // Elakadt levelezőszerver ne tartsa fogva a kérést a platform időkorlátjáig.
+    connectionTimeout: 10_000,
+    greetingTimeout: 10_000,
+    socketTimeout: 20_000,
   });
   try {
     await transport.sendMail({

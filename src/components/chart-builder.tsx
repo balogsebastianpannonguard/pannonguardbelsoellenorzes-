@@ -60,20 +60,24 @@ export function ChartBuilder({ columns, rows }: { columns: ChartColumnInfo[]; ro
 
   const limit = Math.min(top, type === "pie" ? 20 : 60);
   const points = useMemo(() => {
-    let shown = groups.slice(0, limit);
+    // Vonaldiagramnál a sorozat számít (pl. hónapok): címke szerint rendezve az első N pont, nem az N legnagyobb érték.
+    let shown = type === "line" ? [...groups].sort((a, b) => a.label.localeCompare(b.label, "hu", { numeric: true })).slice(0, limit) : groups.slice(0, limit);
     if (type === "pie") {
       shown = shown.filter((point) => point.value > 0);
       const rest = groups.slice(limit).reduce((sum, point) => sum + Math.max(0, point.value), 0);
       if (rest > 0 && effectiveAgg !== "avg") shown = [...shown, { label: "Egyéb", value: rest }];
     }
-    if (type === "line") shown = [...shown].sort((a, b) => a.label.localeCompare(b.label, "hu", { numeric: true }));
     return shown;
   }, [groups, limit, type, effectiveAgg]);
 
   const valueLabel = effectiveAgg === "count" ? `Darab (${columns[category]?.name})` : `${AGGS[effectiveAgg]}: ${columns[value]?.name}`;
 
   function exportCsv() {
-    const escape = (text: string) => (/[;"\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text);
+    // Idézőjelezés, és az Excelben képletként értelmezhető kezdés (=, +, -, @) semlegesítése.
+    const escape = (raw: string) => {
+      const text = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
+      return /[;"\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+    };
     const lines = [`${escape(columns[category]?.name ?? "Kategória")};${escape(valueLabel)}`, ...groups.map((point) => `${escape(point.label)};${String(point.value).replace(".", ",")}`)];
     download("osszesites.csv", new Blob(["﻿" + lines.join("\r\n")], { type: "text/csv;charset=utf-8" }));
   }
@@ -83,6 +87,11 @@ export function ChartBuilder({ columns, rows }: { columns: ChartColumnInfo[]; ro
     if (!node) return null;
     const clone = node.cloneNode(true) as SVGSVGElement;
     clone.setAttribute("xmlns", "http://www.w3.org/2000/svg");
+    // Az exportált ábrán a címsor a mutató neve (nem az egérmutató-tipp vagy az éppen kijelölt elem).
+    clone.querySelectorAll("[data-label]").forEach((element) => {
+      element.textContent = element.getAttribute("data-label");
+      element.removeAttribute("data-label");
+    });
     return { text: new XMLSerializer().serializeToString(clone), width: node.viewBox.baseVal.width, height: node.viewBox.baseVal.height };
   }
 

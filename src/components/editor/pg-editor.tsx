@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, useTransition } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import {
   AlignCenter, AlignJustify, AlignLeft, AlignRight, Bold, Check, CloudUpload, Copy, FileDown, Heading1, Heading2, Heading3, Italic, List,
@@ -58,26 +58,76 @@ export function PgEditor({ id, title: initialTitle, html, updatedAt }: { id: str
   const [deleting, startDelete] = useTransition();
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const titleRef = useRef(title);
+  /** A szöveg legutóbbi ismert állapota: akkor is menthető, ha a lap éppen nincs a képernyőn (a ref ilyenkor üres). */
+  const latestHtml = useRef(html);
+  const initialized = useRef(false);
+  /** Van-e a legutóbbi mentés óta változás, illetve fut-e éppen mentés. */
+  const pendingChange = useRef(false);
+  const savingNow = useRef(false);
 
   useEffect(() => {
+    // Csak az első betöltéskor: az oldalra visszatérve (a megőrzött nézet újra megjelenik) a szerkesztő maga a forrás,
+    // különben a betöltéskori, régi szöveg írná felül a közben szerkesztettet.
+    if (initialized.current) return;
+    initialized.current = true;
     if (bodyRef.current) bodyRef.current.innerHTML = html || "<p><br></p>";
     exec("defaultParagraphSeparator", "p");
-    // Csak az első betöltéskor; utána a szerkesztő maga a forrás.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const saveAgain = useRef<() => Promise<void>>(async () => undefined);
   const save = useCallback(async () => {
     clearTimeout(timer.current);
+    timer.current = undefined;
+    if (savingNow.current) return;
+    if (bodyRef.current) latestHtml.current = bodyRef.current.innerHTML;
+    savingNow.current = true;
+    pendingChange.current = false;
     setStatus({ state: "saving" });
-    const result = await saveEditorDoc(id, titleRef.current, bodyRef.current?.innerHTML ?? "");
-    setStatus(result.error ? { state: "error", error: result.error } : { state: "saved", at: result.savedAt });
+    let result: Awaited<ReturnType<typeof saveEditorDoc>>;
+    try {
+      result = await saveEditorDoc(id, titleRef.current, latestHtml.current);
+    } catch {
+      result = { error: "A mentés nem sikerült (nincs kapcsolat?). Újrapróbálom a következő módosításnál." };
+    }
+    savingNow.current = false;
+    if (result.error) {
+      pendingChange.current = true;
+      setStatus({ state: "error", error: result.error });
+    } else if (pendingChange.current) {
+      // Mentés közben is írtak: az nem „Mentve”, hanem újabb mentés következik.
+      setStatus({ state: "dirty" });
+      timer.current = setTimeout(() => void saveAgain.current(), 600);
+    } else {
+      setStatus({ state: "saved", at: result.savedAt });
+    }
   }, [id]);
 
+  useEffect(() => {
+    saveAgain.current = save;
+  }, [save]);
+
   const changed = useCallback(() => {
+    if (bodyRef.current) latestHtml.current = bodyRef.current.innerHTML;
+    pendingChange.current = true;
     setStatus((current) => (current.state === "saving" ? current : { state: "dirty" }));
     clearTimeout(timer.current);
     timer.current = setTimeout(save, 1200);
   }, [save]);
+
+  // Az oldal elhagyásakor (másik oldalra kattintás) a függő változás azonnal mentődik, még mielőtt a lap eltűnik.
+  useLayoutEffect(
+    () => () => {
+      if (bodyRef.current) latestHtml.current = bodyRef.current.innerHTML;
+      if (pendingChange.current && !savingNow.current) {
+        clearTimeout(timer.current);
+        timer.current = undefined;
+        pendingChange.current = false;
+        void saveEditorDoc(id, titleRef.current, latestHtml.current).catch(() => undefined);
+      }
+    },
+    [id],
+  );
 
   // Elhagyáskor a függő mentés lefut; a mentetlen változásra a böngésző figyelmeztet.
   useEffect(() => {
@@ -151,7 +201,7 @@ table{border-collapse:collapse;width:100%}td,th{border:1px solid #9aa0aa;padding
   }
 
   const statusText =
-    status.state === "saving" ? "Mentés…" : status.state === "dirty" ? "Módosítva" : status.state === "error" ? status.error : status.at ? `Mentve ${new Date(status.at).toLocaleTimeString("hu-HU", { hour: "2-digit", minute: "2-digit" })}` : "Mentve";
+    status.state === "saving" ? "Mentés…" : status.state === "dirty" ? "Módosítva" : status.state === "error" ? status.error : status.at ? `Mentve ${new Date(status.at).toLocaleTimeString("hu-HU", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Budapest" })}` : "Mentve";
 
   return (
     <div className="space-y-4">
@@ -216,16 +266,26 @@ table{border-collapse:collapse;width:100%}td,th{border:1px solid #9aa0aa;padding
 
       <article className="pg-editor-page mx-auto w-full max-w-[52rem] rounded-2xl bg-white px-8 py-10 text-[#14182b] shadow-[0_30px_80px_-30px_rgb(0_0_0/0.8)] sm:px-14 sm:py-14 print:max-w-none print:rounded-none print:p-0 print:shadow-none">
         <Letterhead />
-        <input
+        <textarea
           value={title}
+          rows={1}
+          maxLength={160}
           onChange={(event) => {
-            setTitle(event.target.value);
-            titleRef.current = event.target.value;
+            const value = event.target.value.replace(/\n/g, " ");
+            setTitle(value);
+            titleRef.current = value;
             changed();
           }}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") {
+              event.preventDefault();
+              bodyRef.current?.focus();
+            }
+          }}
+          onBlur={() => pendingChange.current && save()}
           aria-label="Cím"
           placeholder="A dokumentum címe"
-          className="mt-8 w-full border-0 bg-transparent p-0 font-display text-[1.7rem] leading-tight font-bold text-[#14182b] outline-none placeholder:text-[#14182b]/30"
+          className="mt-8 block [field-sizing:content] w-full resize-none border-0 bg-transparent p-0 font-display text-[1.7rem] leading-tight font-bold [overflow-wrap:anywhere] text-[#14182b] outline-none placeholder:text-[#14182b]/30"
         />
         <div
           ref={bodyRef}
@@ -237,7 +297,7 @@ table{border-collapse:collapse;width:100%}td,th{border:1px solid #9aa0aa;padding
           spellCheck
           lang="hu"
           onInput={changed}
-          onBlur={() => status.state === "dirty" && save()}
+          onBlur={() => pendingChange.current && save()}
           onKeyDown={(event) => {
             if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "s") {
               event.preventDefault();

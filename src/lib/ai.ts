@@ -16,8 +16,14 @@ const CLAUDE_MODEL = "claude-haiku-5-5";
 
 export class AiError extends Error {}
 
-/** Egy AI-hívás teljes időkerete; a műveleteket futtató oldalak `maxDuration = 120` másodperce alatt marad. */
-const AI_TIMEOUT_MS = 95_000;
+/**
+ * Időkeret: a műveleteket futtató oldalak `maxDuration = 120` másodperce alatt kell maradni úgy, hogy a Gemini-tartalékra
+ * is jusson idő. Ezért a Claude-hívás nem ismétel (`maxRetries: 0`), és a tartalék csak a teljes keretből megmaradt időt kapja.
+ */
+const AI_TIMEOUT_MS = 80_000;
+const AI_DEADLINE_MS = 108_000;
+const CHAT_TIMEOUT_MS = 40_000;
+const CHAT_DEADLINE_MS = 75_000;
 
 const MISSING_KEY = "Az AI-funkciókhoz ANTHROPIC_API_KEY vagy GEMINI_API_KEY szükséges.";
 
@@ -45,7 +51,7 @@ const NO_THINKING = { type: "disabled" } as const;
 
 let client: Anthropic | null = null;
 function getClient() {
-  client ??= new Anthropic({ timeout: AI_TIMEOUT_MS, maxRetries: 1 });
+  client ??= new Anthropic({ timeout: AI_TIMEOUT_MS, maxRetries: 0 });
   return client;
 }
 
@@ -71,12 +77,13 @@ type SendInfo = { purpose: string; chars: number };
 const GEMINI_NAME = "Google Gemini";
 
 /** Minden külső AI-hívás előtt naplózzuk, melyik szolgáltató kap adatot, milyen célra és mennyit (a tartalom nélkül). */
-async function withFallback<T>(claude: () => Promise<T>, gemini: () => Promise<T>, send: SendInfo): Promise<T> {
+async function withFallback<T>(claude: () => Promise<T>, gemini: (timeoutMs: number) => Promise<T>, send: SendInfo, deadlineMs = AI_DEADLINE_MS): Promise<T> {
   if (!aiAvailable()) throw new AiError(MISSING_KEY);
+  const started = Date.now();
   if (!claudeAvailable()) {
     await recordExternalSend(GEMINI_NAME, send.purpose, send.chars);
     try {
-      return await gemini();
+      return await gemini(deadlineMs);
     } catch (error) {
       explain(error);
     }
@@ -85,19 +92,25 @@ async function withFallback<T>(claude: () => Promise<T>, gemini: () => Promise<T
   try {
     return await claude();
   } catch (error) {
-    if (!shouldFallBack()) explain(error);
+    const left = deadlineMs - (Date.now() - started);
+    // Ha a tartalékra már nem jutna érdemi idő, inkább azonnal érthető hibát adunk, mint hogy a kérést a platform lője le.
+    if (!shouldFallBack() || left < 12_000) explain(error);
     console.warn("[ai] Claude-hiba, Gemini-tartalék:", (error as Error)?.message);
     await recordExternalSend(`${GEMINI_NAME} (tartalék)`, send.purpose, send.chars);
     try {
-      return await gemini();
+      return await gemini(left);
     } catch {
       explain(error);
     }
   }
 }
 
-function claudeText(response: Anthropic.Beta.BetaMessage) {
+function claudeText(response: Anthropic.Beta.BetaMessage, cutNote = "") {
   if (response.stop_reason === "refusal") throw new AiError("Az AI ezt a kérést nem dolgozta fel.");
+  if (response.stop_reason === "max_tokens" && cutNote) {
+    const partial = response.content.map((block) => (block.type === "text" ? block.text : "")).join("").trim();
+    if (partial) return `${partial}\n\n${cutNote}`;
+  }
   const text = response.content
     .map((block) => (block.type === "text" ? block.text : ""))
     .join("")
@@ -136,13 +149,13 @@ export async function aiText({ system, content, tier = "smart", maxTokens = 8000
           messages: [{ role: "user", content }],
         }),
       ),
-    () =>
+    (timeoutMs) =>
       geminiGenerate({
         model: tier === "cheap" ? GEMINI_FAST : GEMINI_SMART,
         system,
         turns: [{ role: "user", parts: [{ text: content }] }],
         maxTokens,
-        timeoutMs: AI_TIMEOUT_MS,
+        timeoutMs,
       }),
     { purpose: "szöveges feladat", chars: system.length + content.length },
   );
@@ -176,7 +189,7 @@ export async function aiJson<T extends z.ZodType>({
       if (!response.parsed_output) throw new AiError("Az AI-válasz nem volt értelmezhető.");
       return response.parsed_output as z.infer<T>;
     },
-    async () => {
+    async (timeoutMs) => {
       const jsonSchema = z.toJSONSchema(schema) as Record<string, unknown>;
       delete jsonSchema.$schema;
       const raw = await geminiGenerate({
@@ -185,7 +198,7 @@ export async function aiJson<T extends z.ZodType>({
         turns: [{ role: "user", parts: typeof content === "string" ? [{ text: content }] : content }],
         maxTokens: 16_000,
         jsonSchema,
-        timeoutMs: AI_TIMEOUT_MS,
+        timeoutMs,
       });
       let json: unknown;
       try {
@@ -219,18 +232,20 @@ export async function aiChat({ system, turns, maxTokens = 900 }: { system: strin
             output_config: { effort: "low" },
             messages: turns.map(({ role, content }) => ({ role, content })),
           },
-          { timeout: 45_000 },
+          { timeout: CHAT_TIMEOUT_MS },
         ),
+        "*(A válasz itt megszakadt, mert túl hosszú lett – írd: „folytasd”.)*",
       ),
-    () =>
+    (timeoutMs) =>
       geminiGenerate({
         model: GEMINI_FAST,
         system,
         turns: turns.map(({ role, content }) => ({ role: role === "assistant" ? "model" : "user", parts: [{ text: content }] })),
         maxTokens,
-        timeoutMs: 45_000,
+        timeoutMs: Math.min(timeoutMs, CHAT_TIMEOUT_MS),
       }),
     { purpose: "csevegés", chars: system.length + turns.reduce((sum, turn) => sum + turn.content.length, 0) },
+    CHAT_DEADLINE_MS,
   );
   return { reply };
 }
@@ -260,7 +275,7 @@ export async function aiTranscribe({ data, mimeType, fileName }: { data: Buffer;
           messages: [{ role: "user", content: toClaudeContent(parts) }],
         }),
       ),
-    () => geminiGenerate({ model: GEMINI_SMART, system: OCR_SYSTEM, turns: [{ role: "user", parts }], maxTokens: 32_000, timeoutMs: AI_TIMEOUT_MS }),
+    (timeoutMs) => geminiGenerate({ model: GEMINI_SMART, system: OCR_SYSTEM, turns: [{ role: "user", parts }], maxTokens: 32_000, timeoutMs }),
     { purpose: `szövegfelismerés (${fileName.slice(0, 80)})`, chars: data.length },
   );
   return text.replace(/^```[a-z]*\n?|\n?```$/g, "").trim();

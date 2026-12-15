@@ -85,9 +85,15 @@ export async function redeemInvitation(token: string, name: string) {
   );
 }
 
-/** Ha a fiók létrehozása nem sikerült, a beváltást visszavonjuk (a token már nem állítható vissza). */
-export async function undoRedeem(id: ObjectId) {
-  await (await invitations()).updateOne({ _id: id }, { $unset: { registeredAt: "", name: "" } });
+/** Ha a fiók létrehozása nem sikerült, a beváltást visszavonjuk: a meghívó linkje újra használható. */
+export async function undoRedeem(id: ObjectId, token: string) {
+  await (await invitations()).updateOne({ _id: id }, { $set: { tokenHash: hashToken(token) }, $unset: { registeredAt: "", name: "" } });
+}
+
+/** Ha a jelszó mentése nem sikerült, a visszaállító link újra használható. */
+export async function undoResetRedeem(id: ObjectId, token: string, expiresAt?: Date) {
+  if (!expiresAt) return;
+  await (await invitations()).updateOne({ _id: id }, { $set: { resetTokenHash: hashToken(token), resetExpiresAt: expiresAt }, $unset: { resetUsedAt: "" } });
 }
 
 export async function markTotpEnabled(id: ObjectId) {

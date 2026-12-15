@@ -70,7 +70,7 @@ async function Content() {
                     <div className="min-w-0 flex-1">
                       <p className="truncate font-semibold">{audit.name}</p>
                       <p className="truncate text-xs text-white/45">
-                        {[audit.area, audit.periodFrom && `${audit.periodFrom} – ${audit.periodTo ?? ""}`, audit.lead].filter(Boolean).join(" · ") || "Nincs megadott terület vagy időszak"}
+                        {[audit.area, (audit.periodFrom || audit.periodTo) && [audit.periodFrom ? `${audit.periodFrom}-tól` : "", audit.periodTo ? `${audit.periodTo}-ig` : ""].filter(Boolean).join(" "), audit.lead].filter(Boolean).join(" · ") || "Nincs megadott terület vagy időszak"}
                       </p>
                       <p className="mt-0.5 text-xs text-white/35">
                         {formatStamp(audit.createdAt)} · {audit.createdBy}

@@ -1,5 +1,5 @@
 import "server-only";
-import { budapestHour, formatDay } from "@/lib/dates";
+import { budapestHour, dayKey, formatDay } from "@/lib/dates";
 import { getDb } from "@/lib/mongodb";
 import type { BriefingItem, Insights } from "@/lib/pajzs-types";
 
@@ -76,7 +76,7 @@ export function buildSystemPrompt(briefing: BriefingItem[], now: Date, details: 
 
 Stílus: magyarul, tegezve, közvetlenül és tömören (általában 2–5 mondat, szükség esetén rövid felsorolás). Ne használj töltelék-udvariaskodást. Ha adat hiányzik, mondd ki őszintén; soha ne találj ki számot, nevet, dátumot vagy jogszabályhelyet.
 
-Mit tudsz: a rendszer oldalainak használata, a lenti élő helyzetkép értelmezése, megállapítások és javaslatok megfogalmazása (kritérium–tény–ok–hatás szerkezetben), vezetői összefoglaló felépítése, teendők priorizálása, ellenőrzési módszertan magyarázata. A mai dátum: ${formatDay(new Date(now).toISOString().slice(0, 10))}, ${budapestHour(now)} óra.
+Mit tudsz: a rendszer oldalainak használata, a lenti élő helyzetkép értelmezése, megállapítások és javaslatok megfogalmazása (kritérium–tény–ok–hatás szerkezetben), vezetői összefoglaló felépítése, teendők priorizálása, ellenőrzési módszertan magyarázata. A mai dátum: ${formatDay(dayKey(now))}, ${budapestHour(now)} óra.
 
 Ha az oldalak valamelyikére mutatsz, a pontos útvonalat írd ki (pl. /hianyossagok), így a felhasználó rákattinthat. Csak ezeket használd:
 ${pages}
@@ -108,5 +108,8 @@ export async function takeQuota(userId: string, name: string, limit: number, amo
     { $inc: { count: amount }, $setOnInsert: { expiresAt: new Date(now.getTime() + 2 * 3_600_000) } },
     { upsert: true, returnDocument: "after" },
   );
-  return (result?.count ?? 0) <= limit;
+  if ((result?.count ?? 0) <= limit) return true;
+  // Az elutasított kérés ne fogyasszon a keretből (különben egy túl nagy köteg az egész órára kizárna).
+  await collection.updateOne({ _id: `${name}:${userId}:${now.toISOString().slice(0, 13)}` }, { $inc: { count: -amount } });
+  return false;
 }

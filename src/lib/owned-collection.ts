@@ -9,15 +9,14 @@ const FILTERED = new Set([
   "countDocuments",
   "updateOne",
   "updateMany",
-  "replaceOne",
   "deleteOne",
   "deleteMany",
   "findOneAndUpdate",
   "findOneAndDelete",
-  "findOneAndReplace",
   "distinct",
 ]);
-const BLOCKED = new Set(["bulkWrite", "watch", "drop", "rename", "initializeOrderedBulkOp", "initializeUnorderedBulkOp"]);
+// A teljes csere elveszítené az `ownerId` mezőt, ezért (a tömeges műveletekkel együtt) tiltott.
+const BLOCKED = new Set(["replaceOne", "findOneAndReplace", "bulkWrite", "watch", "drop", "rename", "initializeOrderedBulkOp", "initializeUnorderedBulkOp"]);
 
 /**
  * A gyűjteményt úgy csomagolja be, hogy minden szűrőbe bekerüljön az `ownerId`, minden új dokumentum megkapja,

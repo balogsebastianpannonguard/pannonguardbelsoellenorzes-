@@ -239,7 +239,7 @@ export const Chart = forwardRef<SVGSVGElement, { type: ChartType; points: Point[
         </linearGradient>
       </defs>
       <rect width={W} height={height} rx="16" fill={BG} />
-      <text x={16} y={24} fontSize="13" fontWeight="600" fill="#6ee7b7">
+      <text x={16} y={24} fontSize="13" fontWeight="600" fill="#6ee7b7" data-label={valueLabel}>
         {tip}
       </text>
       {body}

@@ -15,7 +15,9 @@ type FindingOption = { id: string; title: string };
 export function RecommendationGenerate({ findingId, findings, aiOn }: { findingId?: string; findings?: FindingOption[]; aiOn: boolean }) {
   const router = useRouter();
   const [pending, start] = useTransition();
-  const [selected, setSelected] = useState(findingId ?? findings?.[0]?.id ?? "");
+  const [picked, setSelected] = useState(findingId ?? findings?.[0]?.id ?? "");
+  // Ha a kiválasztott megállapítást közben törölték, a lista első eleme érvényes (a legördülő is azt mutatja).
+  const selected = findings ? (findings.find((finding) => finding.id === picked)?.id ?? findings[0]?.id ?? "") : picked;
   const [error, setError] = useState<string>();
 
   return (
@@ -93,7 +95,7 @@ export function RecommendationForm({ recommendation, findings }: { recommendatio
         </Label>
         {edit && (
           <Label label="Állapot">
-            <Select name="status" defaultValue={recommendation?.status}>
+            <Select key={recommendation?.status} name="status" defaultValue={recommendation?.status}>
               {Object.entries(REC_STATUSES).map(([value, label]) => (
                 <option key={value} value={value}>{label}</option>
               ))}
@@ -137,7 +139,7 @@ export function RecommendationDecision({ id, status }: { id: string; status: str
       )}
       {status !== "tervezet" && (
         <button type="button" disabled={pending} onClick={() => set("tervezet")} className={buttonClass("ghost", "sm")}>
-          Vissza tervezetnek
+          Visszaállítás tervezetre
         </button>
       )}
       <button

@@ -98,13 +98,13 @@ export async function updateTerm(input: z.input<typeof TermSchema>): Promise<Ter
 
   const { text, count } = current && current !== target ? replaceTerm(doc.translated, current, target) : { text: doc.translated, count: 0 };
   const key = glossaryKey(source);
-  const terms = doc.terms.filter((term) => glossaryKey(term.source) !== key);
-  const previous = doc.terms.find((term) => glossaryKey(term.source) === key);
+  const terms = (doc.terms ?? []).filter((term) => glossaryKey(term.source) !== key);
+  const previous = (doc.terms ?? []).find((term) => glossaryKey(term.source) === key);
   const alternatives = [...new Set([...(previous?.alternatives ?? []), ...(previous && previous.target !== target ? [previous.target] : [])])].filter(
     (item) => item !== target,
   );
   const updated: TranslationTerm = { source: previous?.source ?? source, target, ...(alternatives.length ? { alternatives } : {}), ...(remember ? { fromGlossary: true } : {}) };
-  const index = doc.terms.findIndex((term) => glossaryKey(term.source) === key);
+  const index = (doc.terms ?? []).findIndex((term) => glossaryKey(term.source) === key);
   terms.splice(index < 0 ? terms.length : index, 0, updated);
 
   await collection.updateOne({ _id: doc._id }, { $set: { translated: text, terms, editedAt: new Date() } });
@@ -194,7 +194,7 @@ export async function askAboutTranslation(id: string, history: { role: "user" | 
   if (!doc) return { error: "Ismeretlen fordítás." };
   if (!(await takeQuota(user.id, "translation-chat", 60))) return { error: "Elfogyott az óránkénti keret (60 kérdés). Próbáld újra később." };
 
-  const terms = doc.terms.map((term) => `- ${term.source} → ${term.target}${term.uncertain ? " (bizonytalan)" : ""}${term.fromGlossary ? " (szótárból)" : ""}`).join("\n");
+  const terms = (doc.terms ?? []).map((term) => `- ${term.source} → ${term.target}${term.uncertain ? " (bizonytalan)" : ""}${term.fromGlossary ? " (szótárból)" : ""}`).join("\n");
   const system = [
     "A PannonGuard belső ellenőrzési rendszer fordítási asszisztense vagy. A felhasználó egy dokumentum fordításáról kérdez:",
     "magyarázatot, átfogalmazást, összefoglalót, szakszavak jelentését vagy a fordítás ellenőrzését kérheti.",

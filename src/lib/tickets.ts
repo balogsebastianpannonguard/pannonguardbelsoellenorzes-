@@ -36,7 +36,7 @@ export type TicketDocument = {
 export const tickets = async () => (await getDb()).collection<TicketDocument>("tickets");
 
 /** A bejelentéseket fogadó cím; környezeti változóval felülírható, de a felhasználó nem adhatja meg. */
-export const TICKET_RECIPIENT = process.env.TICKET_TO ?? "balogh.sebastian@pannonguard.hu";
+export const TICKET_RECIPIENT = process.env.TICKET_TO || "balogh.sebastian@pannonguard.hu";
 
 // A „BE-” előtag megkülönbözteti a többi alrendszer jegyeitől ugyanabban a postafiókban.
 const PREFIX: Record<TicketKind, string> = { hiba: "BE-HB", keres: "BE-KE" };

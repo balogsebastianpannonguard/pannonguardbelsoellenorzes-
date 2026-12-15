@@ -110,7 +110,15 @@ export function LibraryActions({ id, canOcr, ocrDone }: { id: string; canOcr: bo
         <button
           type="button"
           disabled={pending}
-          onClick={() => start(async () => setNotice(await recognizeLibraryFile(id)))}
+          onClick={() =>
+            start(async () => {
+              try {
+                setNotice(await recognizeLibraryFile(id));
+              } catch {
+                setNotice({ error: "A szövegfelismerés túl sokáig tartott vagy megszakadt. Próbáld újra." });
+              }
+            })
+          }
           className={buttonClass("secondary")}
         >
           {pending ? <LoaderCircle size={16} aria-hidden className="animate-spin" /> : <ScanText size={16} aria-hidden />}
@@ -121,7 +129,17 @@ export function LibraryActions({ id, canOcr, ocrDone }: { id: string; canOcr: bo
         type="button"
         disabled={pending}
         onClick={() => {
-          if (confirm("Biztosan törlöd ezt a dokumentumot?")) start(async () => deleteLibraryFile(id));
+          if (confirm("Biztosan törlöd ezt a dokumentumot?")) {
+            start(async () => {
+              try {
+                await deleteLibraryFile(id);
+              } catch (error) {
+                // A sikeres törlés átirányít (az kivételként jön); minden más valódi hiba.
+                if (error instanceof Error && /NEXT_REDIRECT/.test(String((error as { digest?: string }).digest ?? error.message))) throw error;
+                setNotice({ error: "A törlés nem sikerült. Próbáld újra." });
+              }
+            });
+          }
         }}
         className={buttonClass("danger")}
       >

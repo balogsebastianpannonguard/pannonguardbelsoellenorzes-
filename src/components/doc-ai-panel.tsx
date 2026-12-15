@@ -44,6 +44,8 @@ export function DocAiPanel({ source, aiOn, hasText }: { source: Source; aiOn: bo
         return;
       }
       router.push(href(result.id));
+      // A megőrzött nézetre visszatérve a csempe ne maradjon „Dolgozom rajta…” állapotban.
+      setBusy(null);
     });
   }
 

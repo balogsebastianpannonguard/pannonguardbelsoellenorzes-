@@ -12,7 +12,7 @@ export function sanitizeEditorHtml(html: string) {
     allowedAttributes: { a: ["href"], td: ["colspan", "rowspan"], th: ["colspan", "rowspan"], "*": ["style"] },
     allowedStyles: { "*": { "text-align": [/^(left|right|center|justify)$/] } },
     allowedSchemes: ["http", "https", "mailto"],
-    transformTags: { b: "strong", i: "em" },
+    transformTags: { b: "strong", i: "em", strike: "s", del: "s" },
   }).trim();
 }
 

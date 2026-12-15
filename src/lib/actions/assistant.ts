@@ -11,7 +11,9 @@ import { requireUser } from "@/lib/session";
 export type AssistantState = { reply?: string; error?: string };
 
 const MAX_TURNS = 10;
-const MAX_CHARS = 1500;
+const MAX_CHARS = 4000;
+/** Pajzs saját válaszaiból több marad meg, hogy a „folytasd” / „írd át a 4. pontot” kérés is működjön. */
+const MAX_REPLY_CHARS = 8000;
 
 function cleanTurns(input: unknown): ChatTurn[] {
   if (!Array.isArray(input)) return [];
@@ -24,7 +26,7 @@ function cleanTurns(input: unknown): ChatTurn[] {
         typeof turn.content === "string" &&
         turn.content.trim().length > 0,
     )
-    .map((turn) => ({ role: turn.role, content: turn.content.trim().slice(0, MAX_CHARS) }))
+    .map((turn) => ({ role: turn.role, content: turn.content.trim().slice(0, turn.role === "assistant" ? MAX_REPLY_CHARS : MAX_CHARS) }))
     .slice(-MAX_TURNS);
   // A beszélgetésnek felhasználói üzenettel kell kezdődnie, és azzal is kell végződnie.
   while (turns.length && turns[0].role !== "user") turns.shift();
@@ -45,7 +47,7 @@ export async function assistantInsights(): Promise<Insights> {
 
 export async function askAssistant(history: ChatTurn[]): Promise<AssistantState> {
   const user = await requireUser();
-  if (!aiAvailable()) return { error: "A csevegés még nincs bekapcsolva (hiányzik a ANTHROPIC_API_KEY). A többi fül AI nélkül is működik." };
+  if (!aiAvailable()) return { error: "A csevegés még nincs bekapcsolva (a szerveren nincs AI-kulcs beállítva). A többi fül AI nélkül is működik." };
 
   const turns = cleanTurns(history);
   if (!turns.length) return { error: "Írj be egy kérdést." };

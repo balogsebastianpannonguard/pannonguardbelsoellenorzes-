@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useRef, useState, useTransition } from "react";
+import { useActionState, useState, useTransition } from "react";
 import { CalendarClock, LoaderCircle, Plus, Save, Trash2, UserRound } from "lucide-react";
 import { Feedback, Input, Label, Select, Textarea, buttonClass } from "@/components/ui";
 import {
@@ -69,15 +69,11 @@ export function TenderForm({ tender }: { tender?: TenderView }) {
 }
 
 export function ItemForm({ tenderId }: { tenderId: string }) {
-  const formRef = useRef<HTMLFormElement>(null);
-  const [state, action, pending] = useActionState<FormState, FormData>(async (previous, formData) => {
-    const result = await addItem(previous, formData);
-    if (result.ok) formRef.current?.reset();
-    return result;
-  }, {});
+  const [state, action, pending] = useActionState<FormState, FormData>(addItem, {});
+  const { ref: formRef, onSubmit } = useKeepForm(action, state, { resetOnOk: true });
 
   return (
-    <form ref={formRef} action={action} className="space-y-3 rounded-2xl border border-dashed border-white/12 p-4">
+    <form ref={formRef} onSubmit={onSubmit} className="space-y-3 rounded-2xl border border-dashed border-white/12 p-4">
       <input type="hidden" name="tenderId" value={tenderId} />
       <p className="text-sm font-semibold">Új dokumentum</p>
       <div className="grid gap-3 sm:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_9.5rem]">

@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useRef, useState, useTransition } from "react";
+import { useActionState, useState, useTransition } from "react";
 import { CheckCheck, ExternalLink, LoaderCircle, Plus, RefreshCw, Save, Trash2 } from "lucide-react";
 import { Feedback, Input, Label, Pill, Textarea, buttonClass } from "@/components/ui";
 import { acknowledgeLaw, addLaw, checkEverything, checkOne, deleteLaw, saveLawMeta } from "@/lib/actions/legal";
@@ -26,7 +26,7 @@ export function CheckAllButton() {
         className={buttonClass("primary")}
       >
         {pending ? <LoaderCircle size={17} aria-hidden className="animate-spin" /> : <RefreshCw size={17} aria-hidden />}
-        {pending ? "Ellenőrzés…" : "Mind ellenőrzése most"}
+        {pending ? "Ellenőrzés…" : "Összes ellenőrzése most"}
       </button>
       {error && <span role="alert" className="text-sm text-red-300">{error}</span>}
     </div>
@@ -165,15 +165,12 @@ export function LawCard({ law, aiOn }: { law: LawRow; aiOn: boolean }) {
 }
 
 export function AddLawForm() {
-  const formRef = useRef<HTMLFormElement>(null);
-  const [state, action, pending] = useActionState<FormState, FormData>(async (previous, formData) => {
-    const result = await addLaw(previous, formData);
-    if (result.ok) formRef.current?.reset();
-    return result;
-  }, {});
+  const [state, action, pending] = useActionState<FormState, FormData>(addLaw, {});
+  // Hibánál (pl. nem njt-cím) a beírt mezők megmaradnak; csak sikeres felvétel után ürül az űrlap.
+  const { ref: formRef, onSubmit } = useKeepForm(action, state, { resetOnOk: true });
 
   return (
-    <form ref={formRef} action={action} className="space-y-4">
+    <form ref={formRef} onSubmit={onSubmit} className="space-y-4">
       <Label label="Jogszabály neve">
         <Input name="name" required minLength={3} maxLength={160} placeholder="Pl. Adózás rendjéről szóló törvény" />
       </Label>

@@ -63,7 +63,7 @@ async function Registration({ searchParams }: Pick<PageProps<"/regisztracio">, "
         <div className="min-w-0 text-sm">
           <p className="truncate font-semibold">{check.email}</p>
           <p className="text-white/55">
-            Meghívott: <span className="text-white/80">{check.invitedBy}</span> · Belső ellenőrzés
+            Meghívta: <span className="text-white/80">{check.invitedBy}</span> · Belső ellenőrzés
           </p>
         </div>
       </div>

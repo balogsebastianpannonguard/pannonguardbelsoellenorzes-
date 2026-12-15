@@ -44,6 +44,17 @@ function CopyButton({ text, label = "Fordítás másolása", size = "sm" as cons
   );
 }
 
+/**
+ * Ctrl/⌘+A a szövegdobozban csak annak a doboznak a szövegét jelöli ki. Enélkül a böngésző az egész oldalt
+ * kijelölné (eredeti + fordítás + szakkifejezések), és a beillesztett szöveg „duplázottnak” látszana.
+ */
+function selectOwnText(event: React.KeyboardEvent<HTMLDivElement>) {
+  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "a") {
+    event.preventDefault();
+    window.getSelection()?.selectAllChildren(event.currentTarget);
+  }
+}
+
 type Props = {
   id: string;
   title: string;
@@ -139,7 +150,7 @@ export function TranslationWorkbench(props: Props) {
 
       <div className="grid gap-6 lg:grid-cols-2">
         <Panel title={<>Eredeti <Pill tone="muted">{props.sourceLanguage}</Pill></>}>
-          <div className="max-h-[36rem] overflow-y-auto text-sm leading-relaxed whitespace-pre-wrap text-white/70">{props.original}</div>
+          <div tabIndex={0} translate="no" onKeyDown={selectOwnText} aria-label="Eredeti szöveg" className="max-h-[36rem] overflow-y-auto rounded-lg text-sm leading-relaxed whitespace-pre-wrap text-white/70">{props.original}</div>
         </Panel>
         <Panel
           title={<>Fordítás <Pill tone="ok">{props.targetLanguage}</Pill></>}
@@ -185,7 +196,7 @@ export function TranslationWorkbench(props: Props) {
             </div>
           ) : (
             <>
-              <div className="max-h-[36rem] overflow-y-auto text-sm leading-relaxed whitespace-pre-wrap">
+              <div tabIndex={0} translate="no" onKeyDown={selectOwnText} aria-label="Fordítás" className="max-h-[36rem] overflow-y-auto rounded-lg text-sm leading-relaxed whitespace-pre-wrap">
                 {segments.map((segment, key) => {
                   if (segment.term === undefined) return <Fragment key={key}>{segment.text}</Fragment>;
                   const term = terms[segment.term];
@@ -195,22 +206,33 @@ export function TranslationWorkbench(props: Props) {
                       ? "decoration-mint bg-mint/8 hover:bg-mint/15"
                       : "decoration-white/30 hover:bg-white/8";
                   return (
-                    <button
+                    <span
                       key={key}
-                      type="button"
-                      onClick={() => openTerm(segment.term!)}
+                      role="button"
+                      tabIndex={0}
+                      onKeyDown={(event) => {
+                        if (event.key === "Enter" || event.key === " ") {
+                          event.preventDefault();
+                          openTerm(segment.term!);
+                        }
+                      }}
+                      onClick={() => {
+                        // Kijelölés közben (húzás a szón át) ne nyíljon meg a szerkesztő.
+                        if (!window.getSelection()?.isCollapsed) return;
+                        openTerm(segment.term!);
+                      }}
                       title={term.uncertain ? `Bizonytalan fordítás – eredeti: ${term.source}. Kattints az alternatívákhoz.` : `Eredeti: ${term.source}. Kattints a módosításhoz.`}
-                      className={`rounded-sm underline decoration-dotted decoration-2 underline-offset-4 transition ${tone}`}
+                      className={`cursor-pointer rounded-sm underline decoration-dotted decoration-2 underline-offset-4 transition ${tone}`}
                     >
                       {segment.text}
-                    </button>
+                    </span>
                   );
                 })}
               </div>
               <p className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-white/45">
                 <span className="inline-flex items-center gap-1.5"><span className="size-2 rounded-full bg-amber-300" /> bizonytalan</span>
                 <span className="inline-flex items-center gap-1.5"><span className="size-2 rounded-full bg-mint" /> szótárból</span>
-                <span>Kattints egy kiemelt kifejezésre a javításhoz, vagy jelölj ki egy szót, és add hozzá lent.</span>
+                <span>Kattints egy kiemelt kifejezésre a javításhoz, vagy jelölj ki egy szót, és add hozzá lent. A teljes fordítást a „Másolás” gomb, vagy a szövegbe kattintva a Ctrl+A, majd Ctrl+C viszi a vágólapra.</span>
               </p>
             </>
           )}

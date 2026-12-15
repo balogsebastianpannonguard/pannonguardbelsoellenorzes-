@@ -1,7 +1,7 @@
 "use client";
 
-import { useState, useTransition, type FormEvent } from "react";
-import { ArrowLeft, Bug, CircleCheck, Lightbulb, LoaderCircle, Send } from "lucide-react";
+import { useEffect, useState, type FormEvent } from "react";
+import { ArrowLeft, Bug, ChevronDown, CircleCheck, Lightbulb, LoaderCircle, MailWarning, Send } from "lucide-react";
 import type { PajzsApi, TicketResult } from "@/components/pajzs/api";
 import { Confetti } from "@/components/pajzs/charts";
 
@@ -39,20 +39,36 @@ export function TicketForm({
   const [result, setResult] = useState<TicketResult | null>(null);
   const [attachLog, setAttachLog] = useState(true);
   const [showLog, setShowLog] = useState(false);
-  const [pending, startTransition] = useTransition();
+  const [pending, setPending] = useState(false);
+  const [mine, setMine] = useState<Awaited<ReturnType<NonNullable<PajzsApi["tickets"]>>>>([]);
+  const [showMine, setShowMine] = useState(false);
 
-  function submit(event: FormEvent) {
+  // Korábbi bejelentések (jegyszám visszakereséséhez); hiba esetén a lista egyszerűen nem jelenik meg.
+  useEffect(() => {
+    let alive = true;
+    api
+      .tickets?.()
+      .then((rows) => alive && setMine(rows))
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [api, result?.ok]);
+
+  async function submit(event: FormEvent) {
     event.preventDefault();
+    if (pending) return;
     setResult(null);
-    startTransition(async () => {
-      try {
-        const response = await api.ticket({ kind, priority, title, description, page, diagnostics: attachLog ? diagnostics : [] });
-        setResult(response);
-        if (response.ok) onHappy();
-      } catch {
-        setResult({ error: "Nem sikerült elérni a szervert, próbáld újra." });
-      }
-    });
+    setPending(true);
+    try {
+      const response = await api.ticket({ kind, priority, title, description, page, diagnostics: attachLog ? diagnostics : [] });
+      setResult(response);
+      if (response.ok) onHappy();
+    } catch {
+      setResult({ error: "Nem sikerült elérni a szervert. Mielőtt újraküldöd, nézd meg lent a korábbi bejelentéseid között, nem jött-e mégis létre." });
+    } finally {
+      setPending(false);
+    }
   }
 
   if (result?.ok) {
@@ -141,6 +157,32 @@ export function TicketForm({
           <p role="alert" className="rounded-lg border border-red-400/30 bg-red-500/10 px-3 py-2 text-xs text-red-100">
             {result.error}
           </p>
+        )}
+        {mine.length > 0 && (
+          <div className="rounded-xl border border-white/8 bg-white/3">
+            <button type="button" onClick={() => setShowMine(!showMine)} aria-expanded={showMine} className="flex w-full items-center justify-between gap-2 px-3 py-2.5 text-xs font-semibold text-white/70 transition hover:text-white">
+              Korábbi bejelentéseim ({mine.length})
+              <ChevronDown size={15} aria-hidden className={`transition ${showMine ? "rotate-180" : ""}`} />
+            </button>
+            {showMine && (
+              <ul className="max-h-44 divide-y divide-white/6 overflow-y-auto border-t border-white/8 [scrollbar-width:thin]">
+                {mine.map((ticket) => (
+                  <li key={ticket.number} className="px-3 py-2 text-xs">
+                    <p className="flex items-center gap-2">
+                      <span className="rounded-md border border-mint/40 bg-ink-950 px-1.5 py-0.5 font-mono text-[0.68rem] text-mint">{ticket.number}</span>
+                      <span className="text-white/40">{new Date(ticket.createdAt).toLocaleDateString("hu-HU", { timeZone: "Europe/Budapest", year: "numeric", month: "short", day: "numeric" })}</span>
+                      {!ticket.emailed && (
+                        <span className="ml-auto flex items-center gap-1 text-amber-300" title="Az értesítő levél nem ment el; a jegy ettől még el van mentve.">
+                          <MailWarning size={12} aria-hidden /> levél nem ment el
+                        </span>
+                      )}
+                    </p>
+                    <p className="mt-1 truncate text-white/80">{ticket.title}</p>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
         )}
       </div>
       <div className="flex items-center gap-2 border-t border-white/8 p-3">

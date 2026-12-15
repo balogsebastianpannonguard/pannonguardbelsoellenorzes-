@@ -7,7 +7,7 @@ export function Letterhead() {
       <Image src="/logo.png" alt="Pannon Guard" width={878} height={1080} className="h-auto w-14" />
       <div className="text-[0.8rem] leading-snug text-[#14182b]">
         <p className="text-[0.95rem] font-bold tracking-wide">PANNON GUARD BIZTONSÁGI SZOLGÁLTATÓ ZRT.</p>
-        <p>4026 Debrecen Hatvan utca 39. II/3.</p>
+        <p>4026 Debrecen, Hatvan utca 39. II/3.</p>
         <p>Telefon: 52/501-991, Fax: 52/501-990</p>
         <p>pannon@pannonguard.hu · www.pannonguard.hu</p>
       </div>
@@ -21,5 +21,5 @@ export const LETTERHEAD_HTML = (origin: string) => `
 <td style="width:52pt;vertical-align:middle"><img src="${origin}/logo.png" width="42" height="52" alt="Pannon Guard"></td>
 <td style="vertical-align:middle;font-family:Arial,sans-serif;font-size:8.5pt;color:#14182b;line-height:1.35">
 <b style="font-size:10pt;letter-spacing:.5pt">PANNON GUARD BIZTONSÁGI SZOLGÁLTATÓ ZRT.</b><br>
-4026 Debrecen Hatvan utca 39. II/3.<br>Telefon: 52/501-991, Fax: 52/501-990<br>pannon@pannonguard.hu · www.pannonguard.hu</td>
+4026 Debrecen, Hatvan utca 39. II/3.<br>Telefon: 52/501-991, Fax: 52/501-990<br>pannon@pannonguard.hu · www.pannonguard.hu</td>
 </tr></table>`;

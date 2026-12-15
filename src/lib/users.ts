@@ -9,6 +9,8 @@ export type UserDocument = {
   passwordHash: string;
   /** Titkosított TOTP-kulcs (secret-box). */
   totpSecret: string;
+  /** Mikor készült a jelenlegi kulcs (adminisztrátori visszaállítás után egyszer készül új). */
+  totpSecretIssuedAt?: Date;
   totpEnabledAt?: Date;
   lastTotpStep?: number;
   invitationId: ObjectId;

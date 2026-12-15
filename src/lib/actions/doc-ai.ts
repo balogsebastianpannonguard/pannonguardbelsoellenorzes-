@@ -151,6 +151,7 @@ export async function newEditorDoc(): Promise<Result> {
 export async function saveEditorDoc(id: string, title: string, html: string): Promise<{ ok?: boolean; error?: string; savedAt?: string }> {
   await requireUser();
   if (!ObjectId.isValid(id)) return { error: "Ismeretlen dokumentum." };
+  if (typeof html !== "string" || typeof title !== "string") return { error: "Hibás kérés." };
   if (html.length > 2_000_000) return { error: "A dokumentum túl nagy." };
   const now = new Date();
   const result = await (await editorDocs()).updateOne(

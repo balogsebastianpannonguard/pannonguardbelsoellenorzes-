@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { AuthShell } from "@/components/auth-shell";
+import { ClearAssistantHistory } from "@/components/clear-assistant-history";
 import { LoginForm } from "@/components/login-form";
 
 export const metadata: Metadata = { title: "Belépés" };
@@ -21,6 +22,7 @@ export default function LoginPage({ searchParams }: PageProps<"/login">) {
       accent="Egy helyen."
       intro="Lépj be az e-mail-címeddel és a jelszavaddal, majd erősítsd meg a hitelesítő alkalmazás kódjával."
     >
+      <ClearAssistantHistory />
       <Suspense fallback={<LoginForm />}>
         <LoginWithNotice searchParams={searchParams} />
       </Suspense>

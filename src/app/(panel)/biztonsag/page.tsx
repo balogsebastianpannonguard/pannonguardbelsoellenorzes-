@@ -87,7 +87,7 @@ async function Security() {
             <Row label="Név" value={user.name} />
             <Row label="E-mail" value={user.email} />
             <Row label="Munkakör" value="Belső ellenőrzés" />
-            <Row label="Meghívott" value={user.invitedBy} />
+            <Row label="Meghívta" value={user.invitedBy} />
             <Row label="Regisztrált" value={formatStamp(user.createdAt)} />
           </dl>
         </section>

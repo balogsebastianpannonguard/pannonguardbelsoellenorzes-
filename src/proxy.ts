@@ -22,6 +22,8 @@ export async function proxy(request: NextRequest) {
   if (!signedIn && !isPublic) {
     return NextResponse.redirect(new URL("/login", request.url));
   }
+  // Meghívólink: más fiókjával belépve is megnyílik (közös gépen ne a másik ember felületére vigyen).
+  if (signedIn && path === "/regisztracio" && request.nextUrl.searchParams.has("token")) return NextResponse.next();
   if (signedIn && isPublic) {
     return NextResponse.redirect(new URL("/", request.url));
   }

@@ -49,6 +49,8 @@ export function chunkText(text: string, size = 6000) {
 }
 
 const escapeRegExp = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+/** A kifejezés csak szó elején kezdődhet (a magyar ragok miatt a vége szabad): az „ár” ne találjon a „határ” szóban. */
+const bounded = (pattern: string) => `(?<![\\p{L}\\p{N}])(?:${pattern})`;
 
 /**
  * A kifejezés minden előfordulását lecseréli, kis-nagybetűtől függetlenül; a nagy kezdőbetűt (mondat eleje) megtartja.
@@ -57,8 +59,12 @@ const escapeRegExp = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\
 export function replaceTerm(text: string, current: string, next: string) {
   let count = 0;
   const nextLower = next.toLowerCase();
-  const replaced = text.replace(new RegExp(escapeRegExp(current), "giu"), (match, at: number, whole: string) => {
-    if (whole.slice(at, at + next.length).toLowerCase() === nextLower) return match;
+  // Ha a régi alak az új része (pl. „kontroll” → „belső kontroll”), ott, ahol már az új alak áll, nem cserélünk –
+  // akárhol helyezkedik el benne a régi (az elején, a közepén vagy a végén).
+  const offsets: number[] = [];
+  for (let from = nextLower.indexOf(current.toLowerCase()); from !== -1; from = nextLower.indexOf(current.toLowerCase(), from + 1)) offsets.push(from);
+  const replaced = text.replace(new RegExp(bounded(escapeRegExp(current)), "giu"), (match, at: number, whole: string) => {
+    if (offsets.some((offset) => at >= offset && whole.slice(at - offset, at - offset + next.length).toLowerCase() === nextLower)) return match;
     count++;
     const upper = match[0] !== match[0].toLowerCase() && current[0] === current[0].toLowerCase();
     return upper ? next[0].toUpperCase() + next.slice(1) : next;
@@ -77,7 +83,7 @@ export function segmentTerms(text: string, targets: string[]): Segment[] {
     .sort((a, b) => b.target.length - a.target.length);
   if (!order.length) return [{ text }];
   const lookup = new Map(order.map((item) => [item.target.toLowerCase(), item.index]));
-  const pattern = new RegExp(order.map((item) => escapeRegExp(item.target)).join("|"), "giu");
+  const pattern = new RegExp(bounded(order.map((item) => escapeRegExp(item.target)).join("|")), "giu");
   const segments: Segment[] = [];
   let last = 0;
   for (const match of text.matchAll(pattern)) {

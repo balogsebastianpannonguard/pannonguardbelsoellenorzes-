@@ -31,6 +31,8 @@ export type AuditFileDoc = {
   uploadedAt: Date;
   uploadedBy: string;
   issues: AuditIssue[];
+  /** Az eredeti fájl ujjlenyomata (ellenőrzésen belül a kétszeri feltöltés kiszűréséhez). */
+  sha256?: string;
   /** Az eredeti fájl megvan az `audit_file_blobs` gyűjteményben (előnézet, letöltés). */
   stored?: boolean;
   contentType?: string;

@@ -2,7 +2,7 @@
 
 import { refresh } from "next/cache";
 import { DAY, text, type FormState } from "@/lib/form";
-import { BASE_LAWS, acknowledgeChange, checkAllLaws, checkLaw, insertCustomLaw, lawExists, removeCustomLaw, saveMeta, validLawUrl } from "@/lib/legal";
+import { BASE_LAWS, acknowledgeChange, checkAllLaws, checkLaw, insertCustomLaw, lawExists, listLaws, removeCustomLaw, saveMeta, validLawUrl } from "@/lib/legal";
 import { requireUser } from "@/lib/session";
 
 const ID = /^[a-z0-9]{2,24}$/;
@@ -20,9 +20,10 @@ export async function addLaw(_previous: FormState, formData: FormData): Promise<
 
   const id = await insertCustomLaw({ name, cite, url, why }, user.name);
   // Az alapállapot azonnal rögzül, így az első tényleges változás már észlelhető.
-  await checkLaw(id).catch(() => undefined);
+  const checked = await checkLaw(id).then(() => true, () => false);
+  const state = checked ? (await listLaws()).find((law) => law.id === id)?.state : "error";
   refresh();
-  return { ok: true, message: "Felvéve és ellenőrizve.", id };
+  return { ok: true, message: state === "error" ? "Felvéve, de az első ellenőrzés nem sikerült; a kártyáján újra megpróbálható." : "Felvéve és ellenőrizve.", id };
 }
 
 export async function deleteLaw(id: string): Promise<FormState> {

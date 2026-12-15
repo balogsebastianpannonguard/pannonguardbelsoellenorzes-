@@ -1,6 +1,7 @@
 "use server";
 
 import { recordActivity } from "@/lib/activity";
+import { createHash } from "node:crypto";
 import { Binary, ObjectId } from "mongodb";
 import { redirect } from "next/navigation";
 import { refresh } from "next/cache";
@@ -24,13 +25,16 @@ async function recognize(buffer: Buffer, contentType: string, name: string) {
 
 export async function uploadLibraryFiles(_previous: FormState, formData: FormData): Promise<FormState> {
   const user = await requireUser();
-  const files = formData.getAll("files").filter((item): item is File => item instanceof File && item.size > 0);
-  if (files.length === 0) return { error: "Válaszd ki a feltöltendő dokumentumokat." };
-  if (files.length > 10) return { error: "Egyszerre legfeljebb 10 dokumentum tölthető fel." };
-  if (files.reduce((sum, file) => sum + file.size, 0) > MAX_FILE_BYTES) return { error: "A feltöltés összmérete legfeljebb 4 MB lehet." };
+  const picked = formData.getAll("files").filter((item): item is File => item instanceof File && Boolean(item.name));
+  const files = picked.filter((file) => file.size > 0);
+  const emptyFiles = picked.filter((file) => file.size === 0).map((file) => `${file.name.slice(0, 160)}: üres fájl (0 bájt)`);
+  if (files.length === 0) return { error: emptyFiles.length ? emptyFiles.join(" · ") : "Válaszd ki a feltöltendő dokumentumokat." };
+  if (files.length > 10) return { error: "Egy kérésben legfeljebb 10 dokumentum tölthető fel." };
+  if (files.reduce((sum, file) => sum + file.size, 0) > MAX_FILE_BYTES) return { error: "Egy fájl (egy kérés) legfeljebb 4 MB lehet." };
 
-  const problems: string[] = [];
+  const problems: string[] = [...emptyFiles];
   const saved: string[] = [];
+  const duplicates: string[] = [];
   for (const file of files) {
     const name = file.name.slice(0, 160);
     const type = libraryType(name);
@@ -40,6 +44,13 @@ export async function uploadLibraryFiles(_previous: FormState, formData: FormDat
     }
     try {
       const buffer = Buffer.from(await file.arrayBuffer());
+      // Ugyanaz a fájl (bájtra azonos tartalom) nem kerül be kétszer: a meglévőre mutatunk.
+      const sha256 = createHash("sha256").update(buffer).digest("hex");
+      const existing = await (await library()).findOne({ sha256 }, { projection: { _id: 1 } });
+      if (existing) {
+        duplicates.push(String(existing._id));
+        continue;
+      }
       const extracted = await extractLibraryText(buffer, name, type.kind);
       const scanned = (type.kind === "pdf" || type.kind === "image") && looksScanned(extracted.text, extracted.pages);
       const ocr = scanned ? await recognize(buffer, type.contentType, name) : undefined;
@@ -51,6 +62,7 @@ export async function uploadLibraryFiles(_previous: FormState, formData: FormDat
         kind: type.kind,
         contentType: type.contentType,
         size: file.size,
+        sha256,
         text,
         snippet: snippetOf(text),
         ...(extracted.pages && { pages: extracted.pages }),
@@ -66,16 +78,25 @@ export async function uploadLibraryFiles(_previous: FormState, formData: FormDat
       await recordActivity("doc.upload", { target: { type: "dokumentum", id: String(_id), name }, detail: { méret: file.size, ...(ocr?.text && { szövegfelismerés: "igen" }) } });
     } catch (error) {
       console.error("Dokumentum feldolgozási hiba:", (error as Error).name);
-      problems.push(`${name}: nem olvasható (sérült vagy jelszóval védett?)`);
+      problems.push(`${name}: ${/password/i.test((error as Error).name + (error as Error).message) ? "jelszóval védett, ezért nem olvasható; a védelem feloldása után tölthető fel" : "nem olvasható (sérült fájl, vagy a kiterjesztése nem a valódi típusa)"}`);
     }
   }
 
   refresh();
-  if (!saved.length) return { error: problems.join(" · ") };
+  if (!saved.length && !duplicates.length) return { error: problems.join(" · ") };
+  if (!saved.length && duplicates.length === 1 && !problems.length) {
+    return { ok: true, id: duplicates[0], message: "már szerepel a dokumentumok között, nem töltöttük fel újra" };
+  }
+  const parts = [
+    saved.length ? (files.length === 1 ? "feltöltve" : `${saved.length} dokumentum feltöltve`) : "",
+    duplicates.length ? `${duplicates.length} már szerepelt` : "",
+    problems.length ? `nem sikerült: ${problems.join(" · ")}` : "",
+  ].filter(Boolean);
   return {
     ok: true,
-    id: saved.length === 1 ? saved[0] : undefined,
-    message: `${saved.length} dokumentum feltöltve.${problems.length ? ` Nem sikerült: ${problems.join(" · ")}` : ""}`,
+    // A megnyitható azonosítót csak akkor adjuk vissza, ha nincs elolvasandó hibaüzenet.
+    id: saved.length === 1 && !problems.length ? saved[0] : undefined,
+    message: parts.join(", "),
   };
 }
 

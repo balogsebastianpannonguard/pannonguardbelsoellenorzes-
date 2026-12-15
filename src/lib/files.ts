@@ -18,6 +18,20 @@ export const ACCEPT_TABLES = ".xlsx,.csv,.pdf";
 export const ACCEPT_TEXT = ".pdf,.docx,.txt";
 export const ACCEPT_ALL = ".xlsx,.csv,.pdf,.docx,.txt";
 
+/**
+ * Szövegfájl (CSV, TXT) dekódolása: UTF-16 (BOM alapján), UTF-8, vagy ha az érvénytelen, a magyar Windows
+ * (Excel „CSV” mentése) Windows-1250 kódolása. A BOM-ot levágja, a sorvégeket nem bántja.
+ */
+export function decodeText(buffer: Buffer) {
+  if (buffer[0] === 0xff && buffer[1] === 0xfe) return new TextDecoder("utf-16le").decode(buffer.subarray(2));
+  if (buffer[0] === 0xfe && buffer[1] === 0xff) return new TextDecoder("utf-16be").decode(buffer.subarray(2));
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(buffer).replace(/^\uFEFF/, "");
+  } catch {
+    return new TextDecoder("windows-1250").decode(buffer);
+  }
+}
+
 /** PDF, Word vagy szöveges fájl szövege. */
 export async function extractDocumentText(buffer: Buffer, name: string): Promise<{ text: string; pages?: number }> {
   const file = lower(name);
@@ -30,7 +44,7 @@ export async function extractDocumentText(buffer: Buffer, name: string): Promise
     const { value } = await mammoth.extractRawText({ buffer });
     return { text: value.trim() };
   }
-  if (file.endsWith(".txt")) return { text: buffer.toString("utf8").trim() };
+  if (file.endsWith(".txt")) return { text: decodeText(buffer).replace(/\r\n?/g, "\n").trim() };
   throw new Error("Csak PDF, Word (.docx) vagy szöveges (.txt) fájl tölthető fel.");
 }
 
@@ -74,8 +88,15 @@ export function toCell(value: unknown): Cell {
   if (value instanceof Date) return value.toISOString().slice(0, 10);
   const text = String(value).trim();
   if (text === "") return null;
-  if (/^-?\d{1,3}([  ]\d{3})*(,\d+)?$|^-?\d+(,\d+)?$/.test(text)) return Number(text.replace(/[  ]/g, "").replace(",", "."));
+  // Azonosítók (vezető nullás kódok, telefonszámok, bankszámlaszámok) szövegek maradnak: számként elveszne a
+  // vezető nulla, 15 jegy fölött pedig a pontosság.
+  const digits = text.replace(/\D/g, "");
+  if (/^-?0\d/.test(text) || digits.length > 15) return text;
+  // Ezres tagolás szóközzel, nem törő (U+00A0) vagy keskeny (U+202F) szóközzel; tizedesvessző.
+  if (/^-?\d{1,3}([ \u00a0\u202f]\d{3})*(,\d+)?$|^-?\d+(,\d+)?$/.test(text)) return Number(text.replace(/[ \u00a0\u202f]/g, "").replace(",", "."));
   if (/^-?\d+(\.\d+)?$/.test(text)) return Number(text);
+  // Angol formátum: ezres vessző, tizedespont („1,234.5”).
+  if (/^-?\d{1,3}(,\d{3})+(\.\d+)?$/.test(text)) return Number(text.replace(/,/g, ""));
   return text;
 }
 
@@ -125,9 +146,10 @@ async function pdfRows(buffer: Buffer): Promise<string[][]> {
 }
 
 /** Excel-, CSV- vagy PDF-táblázat: az első nem üres sor a fejléc. A PDF-et a `rawRows` (pl. AI-kinyerés) is adhatja. */
-export async function parseTable(buffer: Buffer, name: string, rawRows?: unknown[][]): Promise<Table & { truncated: boolean }> {
+export async function parseTable(buffer: Buffer, name: string, rawRows?: unknown[][]): Promise<Table & { truncated: boolean; sheets?: number }> {
   const file = lower(name);
   let raw: unknown[][];
+  let sheetCount: number | undefined;
   if (rawRows) {
     raw = rawRows;
   } else if (file.endsWith(".pdf")) {
@@ -135,22 +157,24 @@ export async function parseTable(buffer: Buffer, name: string, rawRows?: unknown
   } else if (file.endsWith(".xlsx")) {
     const sheets = await readXlsxFile(buffer);
     raw = (sheets[0]?.data ?? []) as unknown[][];
+    sheetCount = sheets.length;
   } else if (file.endsWith(".csv")) {
-    raw = parseCsv(buffer.toString("utf8"));
+    raw = parseCsv(decodeText(buffer));
   } else {
     throw new Error("Csak Excel (.xlsx), CSV vagy PDF fájl tölthető fel.");
   }
   const filled = raw.filter((row) => row.some((cell) => cell !== null && cell !== undefined && String(cell).trim() !== ""));
   if (filled.length < 2) throw new Error("A táblázatban nincs fejléc és legalább egy adatsor.");
-  const width = Math.min(MAX_COLUMNS, Math.max(...filled.map((row) => row.length)));
+  // Ciklussal (nem Math.max(...)-szal): több százezer sornál a széttárás hívásiverem-túlcsordulást okozna.
+  const width = Math.min(MAX_COLUMNS, filled.reduce((max, row) => Math.max(max, row.length), 0));
   const seen = new Map<string, number>();
   const headers = Array.from({ length: width }, (_, index) => {
-    const base = String(filled[0][index] ?? "").trim() || `Oszlop ${index + 1}`;
+    const base = String(filled[0][index] ?? "").replace(/\s+/g, " ").trim() || `Oszlop ${index + 1}`;
     const count = (seen.get(base) ?? 0) + 1;
     seen.set(base, count);
     return count > 1 ? `${base} (${count})` : base;
   });
   const body = filled.slice(1);
   const rows = body.slice(0, MAX_ROWS).map((row) => Array.from({ length: width }, (_, index) => toCell(row[index])));
-  return { headers, rows, truncated: body.length > MAX_ROWS };
+  return { headers, rows, truncated: body.length > MAX_ROWS, sheets: sheetCount };
 }

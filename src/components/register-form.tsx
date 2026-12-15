@@ -9,7 +9,8 @@ import { register, type RegisterState } from "@/lib/auth-actions";
 const RULES = [
   { label: "Legalább 12 karakter", test: (value: string) => value.length >= 12 },
   { label: "Kis- és nagybetű", test: (value: string) => /[a-záéíóöőúüű]/.test(value) && /[A-ZÁÉÍÓÖŐÚÜŰ]/.test(value) },
-  { label: "Szám vagy írásjel", test: (value: string) => /[\d\W_]/.test(value) },
+  { label: "Szám vagy írásjel", test: (value: string) => /[^\p{L}\s]/u.test(value) },
+  { label: "Legalább 6 különböző karakter", test: (value: string) => new Set(value).size >= 6 },
 ];
 
 export function RegisterForm({ token }: { token: string }) {
@@ -61,7 +62,7 @@ export function RegisterForm({ token }: { token: string }) {
             <span
               key={rule.label}
               className={`h-1 rounded-full transition-colors ${
-                index < score ? (score === 3 ? "bg-mint" : "bg-mint/55") : "bg-white/10"
+                index < score ? (score === RULES.length ? "bg-mint" : "bg-mint/55") : "bg-white/10"
               }`}
             />
           ))}

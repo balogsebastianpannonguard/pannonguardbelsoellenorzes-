@@ -16,7 +16,11 @@ export function TranslateForm({ aiOn, deeplOn }: { aiOn: boolean; deeplOn: boole
   const [fileName, setFileName] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
 
+  // Minden eredményre csak egyszer navigálunk: az oldalra visszatérve (megőrzött nézet) ne dobjon újra a fordításra.
+  const handled = useRef<FormState>(state);
   useEffect(() => {
+    if (state === handled.current) return;
+    handled.current = state;
     if (state.ok && state.id) router.push(`/forditas/${state.id}`);
   }, [state, router]);
 

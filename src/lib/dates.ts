@@ -106,6 +106,10 @@ export function addMonths(month: string, count: number) {
 }
 
 const shortDate = new Intl.DateTimeFormat("hu-HU", { timeZone: "UTC", month: "short", day: "numeric" });
+const shortDateYear = new Intl.DateTimeFormat("hu-HU", { timeZone: "UTC", year: "numeric", month: "short", day: "numeric" });
+/** „dec. 15.”; ha a dátum nem az idei évre esik, az évvel együtt („2027. jan. 5.”), hogy ne legyen félreérthető. */
 export function formatShortDate(key: string) {
-  return shortDate.format(new Date(`${key}T12:00:00Z`));
+  const date = new Date(`${key}T12:00:00Z`);
+  if (Number.isNaN(date.getTime())) return key;
+  return (key.slice(0, 4) === dayKey(new Date()).slice(0, 4) ? shortDate : shortDateYear).format(date);
 }

@@ -145,7 +145,7 @@ export async function loadInsights(now: Date): Promise<Insights> {
       level: "warning",
       area: "Javaslat",
       title: rec.title,
-      message: `Egy hete tervezet: jóváhagyásra vagy elutasításra vár (felvéve ${formatShortDate(dayKey(rec.createdAt))}).`,
+      message: `Több mint egy hete tervezet: jóváhagyásra vagy elutasításra vár (felvéve ${formatShortDate(dayKey(rec.createdAt))}).`,
       href: `/javaslatok/${rec._id}`,
     });
   }

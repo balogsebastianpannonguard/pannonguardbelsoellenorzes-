@@ -15,6 +15,7 @@ import {
   redeemResetToken,
   requestTotpResetFor,
   undoRedeem,
+  undoResetRedeem,
 } from "@/lib/invitations";
 import { hashPassword, passwordProblem, verifyPassword } from "@/lib/password";
 import { open, seal } from "@/lib/secret-box";
@@ -27,7 +28,7 @@ import {
   registerCodeFailure,
   requireUser,
 } from "@/lib/session";
-import { clearAttempts, registerAttempt } from "@/lib/throttle";
+import { clearAttempts, clientIp, isLocked, registerAttempt } from "@/lib/throttle";
 import { generateTotpSecret, verifyTotp } from "@/lib/totp";
 import { consumeTotpStep, findUserByEmail, findUserById, users } from "@/lib/users";
 
@@ -59,6 +60,8 @@ export async function register(
     if (password !== confirm) return { error: "A két jelszó nem egyezik.", name };
 
     const passwordHash = await hashPassword(password);
+    // A kulcs titkosítása a beváltás előtt: ha ez hibázik, a meghívó érvényes marad.
+    const totpSecret = seal(generateTotpSecret());
     const redeemed = await redeemInvitation(token, name);
     if (!redeemed) {
       return { error: "Ez a meghívó közben érvénytelenné vált.", name };
@@ -71,7 +74,8 @@ export async function register(
         email: redeemed.email.toLowerCase(),
         name,
         passwordHash,
-        totpSecret: seal(generateTotpSecret()),
+        totpSecret,
+        totpSecretIssuedAt: new Date(),
         invitationId: redeemed._id,
         invitedBy: redeemed.invitedBy,
         createdAt: new Date(),
@@ -83,7 +87,7 @@ export async function register(
         ? await reclaimOrphanedUser(redeemed.email, redeemed._id, redeemed.invitedBy, name, passwordHash)
         : null;
       if (!reclaimed) {
-        await undoRedeem(redeemed._id);
+        await undoRedeem(redeemed._id, token);
         return {
           error: duplicate
             ? "Ezzel az e-mail-címmel már van fiók. Lépj be inkább."
@@ -122,7 +126,7 @@ async function reclaimOrphanedUser(
   const updated = await (await users()).findOneAndUpdate(
     { _id: existing._id, invitationId: existing.invitationId },
     {
-      $set: { name, passwordHash, totpSecret: seal(generateTotpSecret()), invitationId, invitedBy, createdAt: new Date() },
+      $set: { name, passwordHash, totpSecret: seal(generateTotpSecret()), totpSecretIssuedAt: new Date(), invitationId, invitedBy, createdAt: new Date() },
       $unset: { totpEnabledAt: "", lastTotpStep: "", lastLoginAt: "" },
     },
   );
@@ -155,10 +159,15 @@ export async function confirmTotpSetup(
         : { expired: true, error: "Túl sok hibás kód. Lépj be újra." };
     }
 
+    if ((await getAccessState(user.invitationId)).revoked) {
+      await destroySession();
+      return { expired: true, error: "A hozzáférésedet visszavonták." };
+    }
     const now = new Date();
     if (!(await consumeTotpStep(user._id, step, { totpEnabledAt: now, lastLoginAt: now }))) {
       return { error: "Ezt a kódot már felhasználtad, várd meg a következőt." };
     }
+    await clearAttempts(`login:${user.email}`);
     await Promise.all([
       markTotpEnabled(user.invitationId),
       markLogin(user.invitationId),
@@ -189,7 +198,11 @@ async function verifyLoginPassword(formData: FormData): Promise<LoginState> {
   let next: "/ketfaktor" | null = null;
 
   try {
-    if (!(await registerAttempt(`login:${email}`))) {
+    // Címenként és azon belül IP-nként számolunk: egy idegen gépről jövő próbálkozás-sorozat ne zárhassa ki a
+    // fiók gazdáját a saját gépéről; a címre vonatkozó tágabb keret az elosztott próbálkozást fogja meg.
+    const ip = await clientIp();
+    const [perIp, perEmail] = [await registerAttempt(`login:${email}|${ip}`), await registerAttempt(`login:${email}`, 40)];
+    if (!perIp || !perEmail) {
       await recordAudit("login.locked", email);
       return { step: "password", email, error: "Túl sok próbálkozás. Próbáld újra 15 perc múlva." };
     }
@@ -201,20 +214,31 @@ async function verifyLoginPassword(formData: FormData): Promise<LoginState> {
     }
     const access = await getAccessState(user.invitationId);
     if (access.revoked) {
+      await recordAudit("login.failure", email, user._id);
       return { step: "password", email, error: "A hozzáférésedet visszavonták." };
     }
-    await clearAttempts(`login:${email}`);
+    // A hibás kódokat fiókonként számoljuk: a jelszó ismeretében se lehessen a hatjegyű kódot korlátlanul próbálgatni.
+    if (await isLocked(`totp:${user._id}`)) {
+      await recordAudit("login.locked", email, user._id);
+      return { step: "password", email, error: "Túl sok hibás kód. Próbáld újra 15 perc múlva." };
+    }
 
     let totpEnabled = Boolean(user.totpEnabledAt);
     if (needsTotpReset(access.totpResetAt, user.totpEnabledAt)) {
-      // Az adminisztrátor visszaállította a hitelesítőt: új kulcs, új beállítás.
-      await (await users()).updateOne(
-        { _id: user._id },
-        {
-          $set: { totpSecret: seal(generateTotpSecret()) },
-          $unset: { totpEnabledAt: "", lastTotpStep: "" },
-        },
-      );
+      // Az adminisztrátor visszaállította a hitelesítőt: új kulcs, új beállítás. Visszaállításonként csak egyszer
+      // készül új kulcs, különben a félbehagyott beállítás után a már beolvasott QR-kód érvénytelenné válna.
+      const issued = user.totpSecretIssuedAt;
+      if (!issued || (access.totpResetAt && access.totpResetAt > issued)) {
+        await (await users()).updateOne(
+          { _id: user._id },
+          {
+            $set: { totpSecret: seal(generateTotpSecret()), totpSecretIssuedAt: new Date() },
+            $unset: { totpEnabledAt: "", lastTotpStep: "" },
+          },
+        );
+      } else if (user.totpEnabledAt) {
+        await (await users()).updateOne({ _id: user._id }, { $unset: { totpEnabledAt: "", lastTotpStep: "" } });
+      }
       totpEnabled = false;
     }
 
@@ -245,11 +269,20 @@ async function verifyLoginCode(previous: LoginState, formData: FormData): Promis
     const step = verifyTotp(open(user.totpSecret), field(formData, "code"), user.lastTotpStep);
     if (step === null || !(await consumeTotpStep(user._id, step, { lastLoginAt: new Date() }))) {
       await recordAudit("totp.failure", user.email, user._id);
-      const canRetry = await registerCodeFailure(session);
+      const [canRetry, withinLimit] = [await registerCodeFailure(session), await registerAttempt(`totp:${user._id}`)];
+      if (!withinLimit) {
+        await destroySession();
+        return { step: "password", email, error: "Túl sok hibás kód. Próbáld újra 15 perc múlva." };
+      }
       return canRetry
         ? { step: "code", email, error: "A kód nem megfelelő vagy már felhasználtad." }
         : { step: "password", email, error: "Túl sok hibás kód. Kezdd újra a belépést." };
     }
+    if ((await getAccessState(user.invitationId)).revoked) {
+      await destroySession();
+      return { step: "password", email, error: "A hozzáférésedet visszavonták." };
+    }
+    await Promise.all([clearAttempts(`login:${user.email}`), clearAttempts(`totp:${user._id}`)]);
 
     await Promise.all([
       markLogin(user.invitationId),
@@ -263,9 +296,9 @@ async function verifyLoginCode(previous: LoginState, formData: FormData): Promis
   redirect("/");
 }
 
+/** A félbehagyott (kódra váró) belépés eldobása; a kliens ezután újratölti a belépőoldalt. */
 export async function cancelLogin() {
   await destroySession();
-  redirect("/login");
 }
 
 /* ---------- Kijelentkezés ---------- */
@@ -311,13 +344,20 @@ export async function resetPassword(_previous: ResetState, formData: FormData): 
     const redeemed = await redeemResetToken(token);
     if (!redeemed) return { error: "Ez a link közben érvénytelenné vált. Kérj újat." };
 
-    const user = await findUserByEmail(redeemed.email);
+    // Ha a jelszó mentése nem sikerül, a link újra használható marad (különben csak az adminisztrátor segíthetne).
+    let user;
+    try {
+      user = await findUserByEmail(redeemed.email);
+      if (user) await (await users()).updateOne({ _id: user._id }, { $set: { passwordHash } });
+    } catch (error) {
+      await undoResetRedeem(redeemed._id, token, check.expiresAt).catch(() => undefined);
+      throw error;
+    }
     if (!user) return { error: "A fiók nem található. Fordulj az adminisztrátorhoz." };
 
     // Az új jelszó beállítása után a régi munkamenetek megszűnnek, a belépési zár is feloldódik.
-    await (await users()).updateOne({ _id: user._id }, { $set: { passwordHash } });
     await destroyAllSessions(user._id);
-    await clearAttempts(`login:${user.email}`);
+    await Promise.all([clearAttempts(`login:${user.email}`), clearAttempts(`totp:${user._id}`)]);
     // „Jelszó + hitelesítő” esetén a következő belépéskor új hitelesítőt is be kell állítani.
     if (redeemed.resetKind === "both") await requestTotpResetFor(redeemed._id);
     await Promise.all([

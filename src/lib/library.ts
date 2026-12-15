@@ -18,6 +18,8 @@ export type LibraryDoc = {
   kind: LibraryKind;
   contentType: string;
   size: number;
+  /** Az eredeti fájl ujjlenyomata (a kétszeri feltöltés kiszűréséhez). */
+  sha256?: string;
   /** A kinyert (szkennelt iratnál AI-val felismert) szöveg. */
   text: string;
   /** Az első néhány sor a listához. */

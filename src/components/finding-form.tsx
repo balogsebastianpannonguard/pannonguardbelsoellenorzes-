@@ -37,7 +37,7 @@ export function FindingForm({ finding, audits }: { finding?: FindingRow; audits:
         </Label>
         {edit ? (
           <Label label="Állapot">
-            <Select name="status" defaultValue={finding?.status}>
+            <Select key={finding?.status} name="status" defaultValue={finding?.status}>
               {Object.entries(STATUSES).map(([value, label]) => (
                 <option key={value} value={value}>
                   {label}

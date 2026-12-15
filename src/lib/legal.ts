@@ -190,7 +190,8 @@ export async function checkLaw(id: string) {
   } catch (error) {
     await collection.updateOne(
       { _id: id },
-      { $set: { state: "error", checkedAt: now, error: (error as Error).message.slice(0, 80) } },
+      // Egy átmeneti letöltési hiba nem törölheti a még át nem nézett változás jelzését.
+      { $set: { state: previous?.state === "changed" ? "changed" : "error", checkedAt: now, error: (error as Error).message.slice(0, 80) } },
       { upsert: true },
     );
     return;

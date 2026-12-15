@@ -12,6 +12,9 @@ import type { LibraryKind } from "@/lib/library";
 export type GridDoc = { id: string; name: string; kind: LibraryKind; meta: string; snippet: string; notice?: string; stamp: string; ocr: boolean };
 
 /** A dokumentumok rácsa kijelöléssel: a kijelöltek egy PDF-be fűzhetők, vagy közös AI-összefoglaló kérhető róluk. */
+/** Egy összefűzött PDF-be ennyi dokumentum fér (a szerver is eddig veszi figyelembe). */
+const MAX_MERGE = 30;
+
 export function LibraryGrid({ docs, aiOn }: { docs: GridDoc[]; aiOn: boolean }) {
   const router = useRouter();
   // A kijelölés sorrendje = az összefűzés sorrendje.
@@ -35,8 +38,8 @@ export function LibraryGrid({ docs, aiOn }: { docs: GridDoc[]; aiOn: boolean }) 
       <div className="mb-3 flex flex-wrap items-center gap-2 text-xs text-white/50">
         <span>Jelöld ki a dokumentumokat a sarokban lévő négyzettel – a kijelölés sorrendjében fűzöm össze őket.</span>
         {selected.length < docs.length && (
-          <button type="button" onClick={() => setSelected(docs.map((doc) => doc.id))} className="text-mint hover:underline">
-            Mind kijelölése
+          <button type="button" onClick={() => setSelected(docs.slice(0, MAX_MERGE).map((doc) => doc.id))} className="text-mint hover:underline">
+            {docs.length > MAX_MERGE ? `Az első ${MAX_MERGE} kijelölése` : "Mind kijelölése"}
           </button>
         )}
       </div>
@@ -92,11 +95,15 @@ export function LibraryGrid({ docs, aiOn }: { docs: GridDoc[]; aiOn: boolean }) 
       </ul>
 
       {selected.length > 0 && (
-        <div className="pg-wn-pop sticky bottom-4 z-30 mt-5 mr-0 flex sm:mr-20 flex-wrap items-center gap-2 rounded-2xl border border-mint/30 bg-ink-900/95 p-3 shadow-2xl shadow-black/50 backdrop-blur-xl">
+        <div className="pg-wn-pop sticky bottom-4 z-30 mt-5 mr-20 flex flex-wrap items-center gap-2 rounded-2xl border border-mint/30 bg-ink-900/95 p-3 shadow-2xl shadow-black/50 backdrop-blur-xl">
           <span className="px-2 text-sm font-semibold">{selected.length} kijelölve</span>
-          <a href={`/dokumentumok/osszefuzes?ids=${selected.join(",")}`} className={buttonClass("primary", "sm")}>
-            <FileStack size={15} aria-hidden /> PDF-be fűzés
-          </a>
+          {selected.length > MAX_MERGE ? (
+            <span className="rounded-lg border border-amber-300/30 bg-amber-300/8 px-3 py-1.5 text-xs text-amber-100">Egy PDF-be legfeljebb {MAX_MERGE} dokumentum fűzhető; vegyél ki {selected.length - MAX_MERGE}-t.</span>
+          ) : (
+            <a href={`/dokumentumok/osszefuzes?ids=${selected.join(",")}`} className={buttonClass("primary", "sm")}>
+              <FileStack size={15} aria-hidden /> PDF-be fűzés
+            </a>
+          )}
           <button type="button" disabled={pending || !aiOn} onClick={summarize} className={buttonClass("secondary", "sm")}>
             {pending ? <LoaderCircle size={15} aria-hidden className="animate-spin" /> : <Sparkles size={15} aria-hidden />}
             {pending ? "Összefoglaló készül…" : "AI-összefoglaló"}

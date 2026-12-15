@@ -1,14 +1,26 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
-/** Hatjegyű kód beviteli mező; hat számjegynél magától elküldi az űrlapot. */
+/** Hatjegyű kód beviteli mező; hat számjegynél magától elküldi az űrlapot. Hibás kód után kiürül, és visszakapja a fókuszt. */
 export function CodeInput({ disabled }: { disabled?: boolean }) {
   const [value, setValue] = useState("");
+  const ref = useRef<HTMLInputElement>(null);
+  const wasDisabled = useRef(false);
+
+  useEffect(() => {
+    // A küldés alatt a mező le van tiltva (elveszti a fókuszt); ha visszajön, a kód hibás volt: újra lehet írni.
+    if (wasDisabled.current && !disabled) {
+      setValue("");
+      ref.current?.focus();
+    }
+    wasDisabled.current = Boolean(disabled);
+  }, [disabled]);
 
   return (
     <div className="relative">
       <input
+        ref={ref}
         name="code"
         value={value}
         onChange={(event) => {
@@ -22,9 +34,10 @@ export function CodeInput({ disabled }: { disabled?: boolean }) {
         required
         pattern="\d{6}"
         maxLength={6}
-        disabled={disabled}
+        readOnly={disabled}
+        aria-busy={disabled}
         aria-label="Hatjegyű kód"
-        className="pg-field pg-input h-16 w-full rounded-2xl text-center font-display text-3xl font-semibold tracking-[0.6em] text-white caret-mint placeholder:text-white/15"
+        className={`pg-field pg-input h-16 w-full rounded-2xl text-center font-display text-3xl font-semibold tracking-[0.6em] text-white caret-mint placeholder:text-white/15 ${disabled ? "opacity-60" : ""}`}
         placeholder="••••••"
       />
     </div>

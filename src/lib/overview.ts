@@ -47,3 +47,26 @@ export async function loadActivity(userId: ObjectId, now: Date) {
     previousLogin: logins[1] as Date | undefined,
   };
 }
+
+export type RecentFile = { id: string; name: string; kind: string; size: number; uploadedAt: Date; ocr: boolean };
+
+/** A Dokumentumok és a Szerkesztő számai, a legutóbb feltöltött iratokkal az Áttekintéshez. */
+export async function loadLibraryPulse(limit = 5): Promise<{ library: number; editor: number; recent: RecentFile[] }> {
+  try {
+    const [{ library }, { editorDocs }] = await Promise.all([import("@/lib/library"), import("@/lib/editor-docs")]);
+    const [docs, edited] = await Promise.all([library(), editorDocs()]);
+    const [total, editor, recent] = await Promise.all([
+      docs.estimatedDocumentCount(),
+      edited.estimatedDocumentCount(),
+      docs.find({}, { projection: { name: 1, kind: 1, size: 1, uploadedAt: 1, ocr: 1 } }).sort({ uploadedAt: -1 }).limit(limit).toArray(),
+    ]);
+    return {
+      library: total,
+      editor,
+      recent: recent.map((doc) => ({ id: String(doc._id), name: doc.name, kind: doc.kind, size: doc.size, uploadedAt: doc.uploadedAt, ocr: Boolean(doc.ocr) })),
+    };
+  } catch (error) {
+    console.error("Áttekintés – dokumentumok:", (error as Error).name);
+    return { library: 0, editor: 0, recent: [] };
+  }
+}

@@ -219,9 +219,12 @@ export function AnomaliesTab({ data }: { data: Insights }) {
 
 /* ---------- 04: Iratok digitalizálása, tömeges feldolgozás ---------- */
 
+const CONFIDENCE: Record<string, string> = { magas: "magas", kozepes: "közepes", alacsony: "alacsony" };
+
 function csvOf(results: DigitizeResult[]) {
-  const cell = (value: string) => `"${value.replace(/"/g, '""')}"`;
-  const head = ["Fájl", "Típus", "Cím", "Kelt", "Felek", "Összegek", "Határidők", "Összefoglaló", "Teendők", "Hibák / eltérések", "Biztonság"];
+  // Az Excelben képletként értelmezhető kezdést (=, +, -, @) aposztróf semlegesíti; a magyar Excel pontosvesszőt vár.
+  const cell = (value: string) => `"${(/^[=+\-@\t\r]/.test(value) ? `'${value}` : value).replace(/"/g, '""').replace(/\r?\n/g, " ")}"`;
+  const head = ["Fájl", "Típus", "Cím", "Kelt", "Felek", "Összegek", "Határidők", "Összefoglaló", "Teendők", "Hibák / eltérések", "Megbízhatóság"];
   const rows = results
     .filter((item): item is DigitizeResult & { data: DocData } => item.ok && Boolean(item.data))
     .map(({ fileName, data }) =>
@@ -236,12 +239,12 @@ function csvOf(results: DigitizeResult[]) {
         data.summary,
         data.actionItems.join("; "),
         data.issues.join("; "),
-        data.confidence,
+        CONFIDENCE[data.confidence] ?? data.confidence,
       ]
         .map(cell)
-        .join(","),
+        .join(";"),
     );
-  return `﻿${[head.map(cell).join(","), ...rows].join("\r\n")}`;
+  return `﻿${[head.map(cell).join(";"), ...rows].join("\r\n")}`;
 }
 
 function DocCard({ result }: { result: DigitizeResult }) {
@@ -283,8 +286,8 @@ function DocCard({ result }: { result: DigitizeResult }) {
             {d.parties.length > 0 && (<><dt className="text-white/40">Felek</dt><dd>{d.parties.join("; ")}</dd></>)}
             {d.amounts.length > 0 && (<><dt className="text-white/40">Összegek</dt><dd>{d.amounts.map((a) => `${a.label}: ${a.value.toLocaleString("hu-HU")} ${a.currency}`).join(" · ")}</dd></>)}
             {d.deadlines.length > 0 && (<><dt className="text-white/40">Határidők</dt><dd>{d.deadlines.map((x) => `${x.label}: ${x.date}`).join(" · ")}</dd></>)}
-            <dt className="text-white/40">Biztonság</dt>
-            <dd>{d.confidence} · {d.language}</dd>
+            <dt className="text-white/40">Megbízhatóság</dt>
+            <dd>{CONFIDENCE[d.confidence] ?? d.confidence}{d.language ? ` · nyelv: ${d.language}` : ""}</dd>
           </dl>
           {d.actionItems.length > 0 && (
             <div>
@@ -403,7 +406,7 @@ export function DocsTab({ data, api, onDone }: { data: Insights; api: PajzsApi; 
             {pending ? <LoaderCircle size={17} className="animate-spin" aria-hidden /> : <Sparkles size={16} aria-hidden />}
             {files.length} fájl digitalizálása
           </button>
-          {tooBig && <p className="text-[0.7rem] text-red-300">A fájlok együtt {Math.round(total / 1024 / 1024 * 10) / 10} MB-ot tesznek ki; legfeljebb 4 MB engedett.</p>}
+          {tooBig && <p className="text-[0.7rem] text-red-300">A fájlok együtt {Math.round(total / 1024 / 1024 * 10) / 10} MB-ot tesznek ki; legfeljebb 4 MB engedélyezett.</p>}
         </div>
       )}
 

@@ -1,7 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, useTransition, type FormEvent, type KeyboardEvent } from "react";
-import { ArrowUp, BarChart3, Bug, LoaderCircle, MessageCircle, RotateCcw, ScanText, Scale, ShieldAlert, X } from "lucide-react";
+import { useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { ArrowUp, BarChart3, Bug, CircleAlert, LoaderCircle, MessageCircle, RotateCcw, ScanText, Scale, ShieldAlert, X } from "lucide-react";
 import type { PajzsApi } from "@/components/pajzs/api";
 import { ChatTab, type TabKey, type Turn } from "@/components/pajzs/chat";
 import { Mascot, type Mood } from "@/components/pajzs/mascot";
@@ -46,9 +46,17 @@ export function Pajzs({ api, aiOn, defaultOpen = false, defaultTab = "chat", def
   const [draft, setDraft] = useState("");
   const [briefing, setBriefing] = useState<BriefingItem[] | null>(null);
   const [insights, setInsights] = useState<Insights | null>(null);
-  const [pending, startTransition] = useTransition();
+  // Sima állapot (nem átmenet): a függő válasz így nem tartja vissza az oldalak közti navigációt.
+  const [pending, setPending] = useState(false);
+  const [insightsFailed, setInsightsFailed] = useState(false);
   const [override, setOverride] = useState<Mood | null>(null);
   const [loaded, setLoaded] = useState(false);
+  const [ticketVersion, setTicketVersion] = useState(0);
+  const [ticketOpened, setTicketOpened] = useState(false);
+  const conversation = useRef(0);
+  const lastInput = useRef(0);
+  const panelRef = useRef<HTMLElement>(null);
+  const launcherRef = useRef<HTMLButtonElement>(null);
   const [ticketSeed, setTicketSeed] = useState("");
   const [ticketPage, setTicketPage] = useState("/");
   const [bubble, setBubble] = useState<string | null>(null);
@@ -64,15 +72,29 @@ export function Pajzs({ api, aiOn, defaultOpen = false, defaultTab = "chat", def
   const refreshInsights = useCallback(() => {
     api
       .insights()
-      .then(setInsights)
-      .catch(() => {});
+      .then((data) => {
+        setInsights(data);
+        setInsightsFailed(false);
+      })
+      .catch(() => setInsightsFailed(true));
   }, [api]);
 
-  // Az összesítők a háttérben töltődnek be (a jelvényhez), majd 5 percenként frissülnek.
+  // Az összesítők a háttérben töltődnek be (a jelvényhez), majd 5 percenként frissülnek – de csak akkor, ha a lap
+  // látszik, és az elmúlt 10 percben volt felhasználói tevékenység. A magára hagyott, nyitva felejtett lap így nem
+  // tartja életben a munkamenetet: a 60 perces tétlenségi kiléptetés valóban működik.
   useEffect(() => {
+    const active = () => {
+      lastInput.current = Date.now();
+    };
+    active();
+    const events = ["pointerdown", "keydown", "wheel", "touchstart"] as const;
+    for (const name of events) window.addEventListener(name, active, { passive: true });
     const first = setTimeout(refreshInsights, 1200);
-    const interval = setInterval(refreshInsights, 5 * 60_000);
+    const interval = setInterval(() => {
+      if (!document.hidden && Date.now() - lastInput.current < 10 * 60_000) refreshInsights();
+    }, 5 * 60_000);
     return () => {
+      for (const name of events) window.removeEventListener(name, active);
       clearTimeout(first);
       clearInterval(interval);
     };
@@ -114,21 +136,34 @@ export function Pajzs({ api, aiOn, defaultOpen = false, defaultTab = "chat", def
         sessionStorage.setItem(BUBBLE_KEY, "1");
       } catch {}
     }, 3200);
-    const hide = setTimeout(() => setBubble(null), 11_000);
-    return () => {
-      clearTimeout(show);
-      clearTimeout(hide);
-    };
+    return () => clearTimeout(show);
   }, [open, alerts]);
 
-  function toggle() {
-    if (!loaded) {
+  // A buborék magától eltűnik (külön időzítő, hogy a fenti effekt újrafutása ne hagyja fent örökre).
+  useEffect(() => {
+    if (!bubble) return;
+    const hide = setTimeout(() => setBubble(null), 8000);
+    return () => clearTimeout(hide);
+  }, [bubble]);
+
+  // A mentett beszélgetés betöltése egyszer, a megjelenéskor – bárhonnan is nyílik meg később az ablak.
+  useEffect(() => {
+    const restore = setTimeout(() => {
       try {
         const saved = sessionStorage.getItem(STORAGE_KEY);
-        if (saved) setTurns((JSON.parse(saved) as Turn[]).map((turn) => ({ ...turn, typed: true })));
+        if (saved) setTurns((current) => (current.length ? current : (JSON.parse(saved) as Turn[]).map((turn) => ({ ...turn, typed: true }))));
       } catch {}
       setLoaded(true);
-    }
+    }, 0);
+    return () => clearTimeout(restore);
+  }, []);
+
+  function close() {
+    setOpen(false);
+    launcherRef.current?.focus();
+  }
+
+  function toggle() {
     setBubble(null);
     setOpen((value) => !value);
   }
@@ -140,13 +175,14 @@ export function Pajzs({ api, aiOn, defaultOpen = false, defaultTab = "chat", def
     } catch {}
   }, [turns, loaded]);
 
+  // A „Mai helyzet” minden megnyitáskor frissül (a régi addig is látszik).
   useEffect(() => {
-    if (!open || briefing) return;
+    if (!open) return;
     api
       .briefing()
       .then(setBriefing)
-      .catch(() => setBriefing([]));
-  }, [open, briefing, api]);
+      .catch(() => setBriefing((current) => current ?? []));
+  }, [open, api]);
 
   useEffect(() => {
     if (open) refreshInsights();
@@ -165,7 +201,11 @@ export function Pajzs({ api, aiOn, defaultOpen = false, defaultTab = "chat", def
 
   useEffect(() => {
     const onKey = (event: globalThis.KeyboardEvent) => {
-      if (event.key === "Escape") setOpen(false);
+      // Escape csak akkor zár, ha a fókusz az ablakban (vagy sehol) van – az oldal saját mezőibe gépelve nem.
+      if (event.key === "Escape" && open) {
+        const target = event.target as Node | null;
+        if (!target || target === document.body || panelRef.current?.contains(target) || launcherRef.current?.contains(target)) close();
+      }
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
         event.preventDefault();
         toggle();
@@ -188,15 +228,20 @@ export function Pajzs({ api, aiOn, defaultOpen = false, defaultTab = "chat", def
     setTurns(next);
     setDraft("");
     setTab("chat");
-    startTransition(async () => {
-      const history = next.filter((turn) => !turn.error).map(({ role, content: text }) => ({ role, content: text }));
-      try {
-        const result = await api.ask(history);
-        setTurns((current) => [...current, result.reply ? { role: "assistant", content: result.reply, typed: false } : { role: "assistant", content: result.error ?? "Hiba történt.", error: true }]);
-      } catch {
-        setTurns((current) => [...current, { role: "assistant", content: "Nem sikerült elérni a szervert, próbáld újra.", error: true }]);
-      }
-    });
+    setPending(true);
+    const mine = conversation.current;
+    const history = next.filter((turn) => !turn.error).map(({ role, content: text }) => ({ role, content: text }));
+    // Ha közben új beszélgetés indult, a régi kérdésre érkező válasz már nem kerül be.
+    const append = (turn: Turn) => {
+      if (conversation.current === mine) setTurns((current) => [...current, turn]);
+    };
+    api
+      .ask(history)
+      .then((result) => append(result.reply ? { role: "assistant", content: result.reply, typed: false } : { role: "assistant", content: result.error ?? "Hiba történt.", error: true }))
+      .catch(() => append({ role: "assistant", content: "Nem sikerült elérni a szervert, próbáld újra.", error: true }))
+      .finally(() => {
+        if (conversation.current === mine) setPending(false);
+      });
   }
 
   const onSubmit = (event: FormEvent) => {
@@ -214,8 +259,13 @@ export function Pajzs({ api, aiOn, defaultOpen = false, defaultTab = "chat", def
     if (tab === "ticket" && !detail) return setTab("chat");
     // Az aktuális oldalt a kattintás pillanatában olvassuk ki (a usePathname Suspense-határt kívánna).
     setTicketPage(window.location.pathname);
-    setTicketSeed(detail?.text ?? [...turns].reverse().find((turn) => turn.role === "user")?.content ?? "");
-    setTicketDiagnostics([...(detail?.diagnostics ?? []).map(scrub), ...clientIssues.current].slice(-8));
+    // A félig megírt bejelentés megmarad: csak az első megnyitáskor (vagy ha egy oldal kész szöveggel hívja) töltjük elő.
+    if (detail?.text !== undefined || !ticketOpened) {
+      setTicketSeed(detail?.text ?? [...turns].reverse().find((turn) => turn.role === "user")?.content ?? "");
+      setTicketDiagnostics([...(detail?.diagnostics ?? []).map(scrub), ...clientIssues.current].slice(-8));
+      if (detail?.text !== undefined) setTicketVersion((value) => value + 1);
+    }
+    setTicketOpened(true);
     setBubble(null);
     setOpen(true);
     setTab("ticket");
@@ -229,14 +279,28 @@ export function Pajzs({ api, aiOn, defaultOpen = false, defaultTab = "chat", def
   });
 
   const activeIndex = TABS.findIndex((item) => item.key === tab);
+  const waiting = insightsFailed ? (
+    <div className="grid place-items-center gap-3 px-6 py-12 text-center text-sm">
+      <CircleAlert size={26} aria-hidden className="text-amber-300" />
+      <p className="text-white/70">Az adatokat most nem sikerült betölteni.</p>
+      <button type="button" onClick={refreshInsights} className="rounded-xl border border-mint/40 px-4 py-2 font-semibold text-mint transition hover:bg-mint/10">
+        Újra
+      </button>
+    </div>
+  ) : (
+    <Loading />
+  );
   const setLegal = (rows: LegalRow[]) => setInsights((current) => (current ? { ...current, legal: rows } : current));
 
   return (
     <div className="fixed right-3 bottom-3 z-40 flex flex-col items-end gap-3 print:hidden sm:right-6 sm:bottom-6">
-      {open && (
+      {/* Bezárva is a DOM-ban marad (rejtve), így a félig megírt bejelentés és a digitalizálás eredménye nem vész el. */}
+      {(
         <section
+          ref={panelRef}
           role="dialog"
           aria-label="Pajzs, a belső ellenőrzés védőembere"
+          hidden={!open}
           className="pg-panel pg-pop pg-aurora relative flex h-[min(46rem,calc(100dvh-7.5rem))] w-[min(27rem,calc(100vw-1.5rem))] flex-col overflow-hidden rounded-[1.75rem] shadow-[0_40px_120px_-30px_rgba(0,0,0,0.9),0_0_0_1px_rgba(52,211,153,0.12)]"
         >
           <span aria-hidden className="pg-grid pointer-events-none absolute inset-0 opacity-40" />
@@ -262,11 +326,20 @@ export function Pajzs({ api, aiOn, defaultOpen = false, defaultTab = "chat", def
               <Bug size={14} aria-hidden /> Bejelentés
             </button>
             {turns.length > 0 && tab === "chat" && (
-              <button type="button" onClick={() => setTurns([])} aria-label="Új beszélgetés" title="Új beszélgetés" className="grid size-8 place-items-center rounded-lg text-white/50 transition hover:bg-white/8 hover:text-white">
+              <button
+                type="button"
+                onClick={() => {
+                  conversation.current += 1;
+                  setPending(false);
+                  setTurns([]);
+                }}
+                aria-label="Új beszélgetés"
+                title="Új beszélgetés"
+                className="grid size-8 place-items-center rounded-lg text-white/50 transition hover:bg-white/8 hover:text-white">
                 <RotateCcw size={16} aria-hidden />
               </button>
             )}
-            <button type="button" onClick={() => setOpen(false)} aria-label="Bezárás" className="grid size-8 place-items-center rounded-lg text-white/50 transition hover:bg-white/8 hover:text-white">
+            <button type="button" onClick={close} aria-label="Bezárás" className="grid size-8 place-items-center rounded-lg text-white/50 transition hover:bg-white/8 hover:text-white">
               <X size={18} aria-hidden />
             </button>
           </header>
@@ -311,10 +384,11 @@ export function Pajzs({ api, aiOn, defaultOpen = false, defaultTab = "chat", def
                 onTyped={(index) => setTurns((current) => current.map((turn, i) => (i === index ? { ...turn, typed: true } : turn)))}
               />
             )}
-            {tab === "stats" && <div className="min-h-0 flex-1 overflow-y-auto [scrollbar-width:thin]">{insights ? <StatsTab data={insights} frameRef={frameRef} /> : <Loading />}</div>}
-            {tab === "anomalies" && <div className="min-h-0 flex-1 overflow-y-auto [scrollbar-width:thin]">{insights ? <AnomaliesTab data={insights} /> : <Loading />}</div>}
-            {tab === "docs" && (
-              <div className="min-h-0 flex-1 overflow-y-auto [scrollbar-width:thin]">
+            {tab === "stats" && <div className="min-h-0 flex-1 overflow-y-auto [scrollbar-width:thin]">{insights ? <StatsTab data={insights} frameRef={frameRef} /> : waiting}</div>}
+            {tab === "anomalies" && <div className="min-h-0 flex-1 overflow-y-auto [scrollbar-width:thin]">{insights ? <AnomaliesTab data={insights} /> : waiting}</div>}
+            {/* Az Iratok fül rejtve is megmarad, hogy a feldolgozás eredménye fülváltáskor ne tűnjön el. */}
+            {(
+              <div hidden={tab !== "docs"} className="min-h-0 flex-1 overflow-y-auto [scrollbar-width:thin]">
                 {insights ? (
                   <DocsTab
                     data={insights}
@@ -326,25 +400,32 @@ export function Pajzs({ api, aiOn, defaultOpen = false, defaultTab = "chat", def
                     }}
                   />
                 ) : (
-                  <Loading />
+                  waiting
                 )}
               </div>
             )}
-            {tab === "legal" && <div className="min-h-0 flex-1 overflow-y-auto [scrollbar-width:thin]">{insights ? <LegalTab rows={insights.legal} api={api} onRows={setLegal} /> : <Loading />}</div>}
-            {tab === "ticket" && (
+            {tab === "legal" && <div className="min-h-0 flex-1 overflow-y-auto [scrollbar-width:thin]">{insights ? <LegalTab rows={insights.legal} api={api} onRows={setLegal} /> : waiting}</div>}
+            {ticketOpened && (
+              <div hidden={tab !== "ticket"} className={tab === "ticket" ? "flex min-h-0 flex-1 flex-col" : ""}>
               <TicketForm
-                key={`${ticketSeed}|${ticketDiagnostics.length}`}
+                key={ticketVersion}
                 api={api}
                 page={ticketPage}
                 initialText={ticketSeed}
                 diagnostics={ticketDiagnostics}
                 onBack={() => setTab("chat")}
-                onDone={() => setTab("chat")}
+                onDone={() => {
+                  // Sikeres küldés után tiszta űrlap várja a következő bejelentést.
+                  setTicketOpened(false);
+                  setTicketVersion((value) => value + 1);
+                  setTab("chat");
+                }}
                 onHappy={() => {
                   setOverride("happy");
                   setTimeout(() => setOverride(null), 2600);
                 }}
               />
+              </div>
             )}
           </div>
 
@@ -360,7 +441,7 @@ export function Pajzs({ api, aiOn, defaultOpen = false, defaultTab = "chat", def
                   value={draft}
                   onChange={(event) => setDraft(event.target.value)}
                   onKeyDown={onKeyDown}
-                  maxLength={1500}
+                  maxLength={4000}
                   rows={1}
                   placeholder="Kérdezz valamit…  (Ctrl/⌘+K)"
                   className="pg-field max-h-28 min-h-11 flex-1 resize-none rounded-xl bg-transparent px-3.5 py-2.5 text-sm text-white outline-none placeholder:text-white/35"
@@ -387,6 +468,7 @@ export function Pajzs({ api, aiOn, defaultOpen = false, defaultTab = "chat", def
         )}
         <button
           type="button"
+          ref={launcherRef}
           onClick={toggle}
           aria-label={open ? "Pajzs bezárása" : "Pajzs megnyitása"}
           aria-expanded={open}

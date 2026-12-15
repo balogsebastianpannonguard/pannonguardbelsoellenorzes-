@@ -13,4 +13,6 @@ export type PajzsApi = {
   digitize: (formData: FormData) => Promise<DigitizeResponse>;
   legalCheck: () => Promise<{ rows?: LegalRow[]; error?: string }>;
   ticket: (input: TicketInput) => Promise<TicketResult>;
+  /** A felhasználó korábbi bejelentései (nem kötelező: a bemutató próbabábuk nélküle is működnek). */
+  tickets?: () => Promise<{ number: string; kind: string; title: string; createdAt: string; emailed: boolean }[]>;
 };

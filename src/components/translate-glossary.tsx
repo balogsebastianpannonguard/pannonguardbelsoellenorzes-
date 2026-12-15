@@ -1,11 +1,12 @@
 "use client";
 
-import { useActionState, useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { useActionState, useMemo, useState, useTransition } from "react";
 import { BookMarked, Plus, Search, Trash2 } from "lucide-react";
 import { Feedback, Input, Panel, Select, buttonClass } from "@/components/ui";
 import { deleteGlossaryEntry, saveGlossaryEntry } from "@/lib/actions/translate";
 import type { FormState } from "@/lib/form";
 import { LANGUAGES } from "@/lib/translations-meta";
+import { useKeepForm } from "@/components/use-keep-form";
 import type { GlossaryRow } from "@/lib/translations";
 
 /** A felhasználó szótára: a jóváhagyott szakszófordítások, amelyeket minden új fordítás kötelezően használ. */
@@ -14,11 +15,7 @@ export function GlossaryPanel({ entries }: { entries: GlossaryRow[] }) {
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
   const [pending, start] = useTransition();
-  const formRef = useRef<HTMLFormElement>(null);
-
-  useEffect(() => {
-    if (state.ok) formRef.current?.reset();
-  }, [state]);
+  const { ref: formRef, onSubmit } = useKeepForm(action, state, { resetOnOk: true });
 
   const shown = useMemo(() => {
     const needle = query.trim().toLowerCase();
@@ -41,7 +38,7 @@ export function GlossaryPanel({ entries }: { entries: GlossaryRow[] }) {
       </p>
 
       {open && (
-        <form ref={formRef} action={action} className="mb-4 space-y-2 rounded-2xl border border-white/10 bg-white/3 p-3">
+        <form ref={formRef} onSubmit={onSubmit} className="mb-4 space-y-2 rounded-2xl border border-white/10 bg-white/3 p-3">
           <div className="grid gap-2 sm:grid-cols-[1fr_1fr_9rem]">
             <Input name="source" required maxLength={200} placeholder="Eredeti kifejezés" aria-label="Eredeti kifejezés" />
             <Input name="target" required maxLength={200} placeholder="Helyes fordítás" aria-label="Helyes fordítás" />

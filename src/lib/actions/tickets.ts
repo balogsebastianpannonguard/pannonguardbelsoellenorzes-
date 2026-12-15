@@ -3,6 +3,7 @@
 import { headers } from "next/headers";
 import { MAIL_LOGO_BASE64 } from "@/lib/mail-logo";
 import { sendMail } from "@/lib/mail";
+import { dayKey } from "@/lib/dates";
 import { requireUser } from "@/lib/session";
 import {
   TICKET_KINDS,
@@ -36,9 +37,10 @@ function cleanDiagnostics(input: unknown) {
 /** Hibajegyet vagy kérést vesz fel, tárolja, és HTML-levélben értesíti a fejlesztőt. */
 export async function submitTicket(input: TicketInput): Promise<TicketState> {
   const user = await requireUser();
+  if (typeof input !== "object" || input === null) return { error: "Hibás kérés." };
 
-  const kind = (String(input.kind) in TICKET_KINDS ? input.kind : "hiba") as TicketKind;
-  const priority = (String(input.priority) in TICKET_PRIORITIES ? input.priority : "normal") as TicketPriority;
+  const kind = (Object.hasOwn(TICKET_KINDS, String(input.kind)) ? input.kind : "hiba") as TicketKind;
+  const priority = (Object.hasOwn(TICKET_PRIORITIES, String(input.priority)) ? input.priority : "normal") as TicketPriority;
   const title = String(input.title ?? "").replace(/\s+/g, " ").trim().slice(0, 120);
   const description = String(input.description ?? "").replace(/\r\n/g, "\n").trim().slice(0, 4000);
   // Csak belső útvonal fogadható el, bármi más „/”.
@@ -50,7 +52,8 @@ export async function submitTicket(input: TicketInput): Promise<TicketState> {
   if (!(await takeTicketSlot(user.id))) return { error: "Az elmúlt órában már sok bejelentést küldtél. Próbáld újra később." };
 
   const now = new Date();
-  const number = await nextTicketNumber(kind, Number(now.toISOString().slice(0, 4)));
+  // A sorszám éve a budapesti naptár szerinti (szilveszter éjjelén se kapjon tavalyi számot).
+  const number = await nextTicketNumber(kind, Number(dayKey(now).slice(0, 4)));
   const device = describeDevice((await headers()).get("user-agent") ?? "").slice(0, 80);
 
   const ticket = {
@@ -70,16 +73,36 @@ export async function submitTicket(input: TicketInput): Promise<TicketState> {
   const collection = await tickets();
   await collection.insertOne({ ...ticket, reporterId: user.id, emailed: false } as never);
 
-  const failure = await sendMail({
-    to: [TICKET_RECIPIENT],
-    replyTo: user.email,
-    subject: ticketSubject(ticket),
-    text: ticketText(ticket),
-    html: ticketHtml(ticket, `cid:${TICKET_LOGO_CID}`),
-    attachments: [{ filename: "pannonguard.png", content: Buffer.from(MAIL_LOGO_BASE64, "base64"), contentType: "image/png", cid: TICKET_LOGO_CID }],
-  });
-  const emailed = !failure;
-  if (emailed) await collection.updateOne({ number }, { $set: { emailed: true } });
+  // A jegy innentől el van mentve: bármi történik a levélküldéssel, a felhasználó a jegyszámot kapja vissza
+  // (különben újraküldené, és duplán jönne létre).
+  let emailed = false;
+  try {
+    const failure = await sendMail({
+      to: [TICKET_RECIPIENT],
+      replyTo: user.email,
+      subject: ticketSubject(ticket),
+      text: ticketText(ticket),
+      html: ticketHtml(ticket, `cid:${TICKET_LOGO_CID}`),
+      attachments: [{ filename: "pannonguard.png", content: Buffer.from(MAIL_LOGO_BASE64, "base64"), contentType: "image/png", cid: TICKET_LOGO_CID }],
+    });
+    emailed = !failure;
+    if (emailed) await collection.updateOne({ number }, { $set: { emailed: true } });
+  } catch (error) {
+    console.error("Jegy-értesítési hiba:", (error as Error).name);
+  }
 
   return { ok: true, number, emailed };
+}
+
+export type MyTicket = { number: string; kind: string; title: string; createdAt: string; emailed: boolean };
+
+/** A belépett felhasználó korábbi bejelentései (a jegyszám visszakereséséhez). */
+export async function myTickets(): Promise<MyTicket[]> {
+  const user = await requireUser();
+  const rows = await (await tickets())
+    .find({ reporterId: user.id } as never, { projection: { number: 1, kind: 1, title: 1, createdAt: 1, emailed: 1 } })
+    .sort({ createdAt: -1 })
+    .limit(15)
+    .toArray();
+  return rows.map((row) => ({ number: row.number, kind: row.kind === "keres" ? "Kérés" : "Hiba", title: row.title, createdAt: row.createdAt.toISOString(), emailed: row.emailed }));
 }

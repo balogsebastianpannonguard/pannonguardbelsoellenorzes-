@@ -60,8 +60,8 @@ export function Pill({ tone = "muted", children, icon: Icon }: { tone?: Tone; ch
 
 export function Empty({ icon: Icon, title, text, action }: { icon: LucideIcon; title: string; text?: string; action?: ReactNode }) {
   return (
-    <div className="grid place-items-center rounded-3xl border border-dashed border-white/12 px-6 py-14 text-center">
-      <span className="grid size-14 place-items-center rounded-2xl bg-mint/10 text-mint">
+    <div className="grid place-items-center rounded-3xl border border-dashed border-white/12 bg-white/[0.015] px-6 py-14 text-center">
+      <span className="grid size-14 place-items-center rounded-2xl bg-linear-to-br from-mint/20 to-mint/5 text-mint ring-1 ring-mint/20 ring-inset">
         <Icon size={26} aria-hidden />
       </span>
       <p className="mt-4 font-display text-lg font-semibold">{title}</p>
@@ -73,11 +73,15 @@ export function Empty({ icon: Icon, title, text, action }: { icon: LucideIcon; t
 
 export function Stat({ label, value, icon: Icon, tone = "text-white", hint }: { label: string; value: ReactNode; icon: LucideIcon; tone?: string; hint?: ReactNode }) {
   return (
-    <div className="pg-card rounded-2xl p-4">
-      <Icon size={18} aria-hidden className={`${tone} opacity-80`} />
-      <p className={`mt-3 font-display text-3xl font-semibold tabular-nums ${tone}`}>{value}</p>
-      <p className="mt-0.5 text-sm text-white/55">{label}</p>
-      {hint && <p className="mt-1 text-xs text-white/40">{hint}</p>}
+    <div className="pg-card pg-tile relative overflow-hidden rounded-2xl p-5">
+      <div className="flex items-center justify-between gap-3">
+        <p className="text-[0.68rem] font-semibold tracking-[0.14em] text-white/45 uppercase">{label}</p>
+        <span className={`grid size-8 shrink-0 place-items-center rounded-lg bg-white/5 ring-1 ring-white/8 ring-inset ${tone}`}>
+          <Icon size={15} aria-hidden />
+        </span>
+      </div>
+      <p className={`mt-3 font-display text-[2rem] leading-none font-semibold tabular-nums ${tone}`}>{value}</p>
+      {hint && <p className="mt-3 border-t border-white/6 pt-2.5 text-xs text-white/45">{hint}</p>}
     </div>
   );
 }
