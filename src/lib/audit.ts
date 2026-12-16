@@ -7,6 +7,7 @@ export type AuditEvent =
   | "register"
   | "totp.enabled"
   | "login.success"
+  | "login.sso"
   | "login.failure"
   | "login.locked"
   | "totp.failure"

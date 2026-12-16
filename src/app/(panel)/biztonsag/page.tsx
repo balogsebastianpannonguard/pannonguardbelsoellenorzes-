@@ -26,6 +26,7 @@ const EVENTS: Record<AuditEvent, { label: string; icon: LucideIcon; tone: string
   register: { label: "Regisztráció", icon: UserRoundPlus, tone: "text-violet-bright" },
   "totp.enabled": { label: "Hitelesítő bekapcsolva", icon: ShieldCheck, tone: "text-mint" },
   "login.success": { label: "Sikeres belépés", icon: LogIn, tone: "text-emerald-300" },
+  "login.sso": { label: "Belépés a bemutató-elosztóból", icon: LogIn, tone: "text-emerald-300" },
   "login.failure": { label: "Hibás jelszó", icon: CircleAlert, tone: "text-red-300" },
   "login.locked": { label: "Zárolt belépés", icon: ShieldX, tone: "text-red-300" },
   "totp.failure": { label: "Hibás hitelesítő kód", icon: KeyRound, tone: "text-amber-300" },

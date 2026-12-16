@@ -11,6 +11,9 @@ export async function proxy(request: NextRequest) {
   // A Vercel Cron nem rendelkezik munkamenettel; a végpont a CRON_SECRET-tel maga védi magát.
   if (request.nextUrl.pathname.startsWith("/api/cron/")) return NextResponse.next();
 
+  // Átléptetés a bemutató-elosztóból: a belépőjegyet az útvonal maga ellenőrzi, és a meglévő munkamenetet lecseréli.
+  if (request.nextUrl.pathname === "/sso") return NextResponse.next();
+
   const token = request.cookies.get(SESSION_COOKIE)?.value;
   // Adatbázishiba esetén a kérés nem kap hozzáférést.
   const session = await validateSessionToken(token).catch(() => null);
