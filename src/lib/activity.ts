@@ -3,6 +3,7 @@ import { cache } from "react";
 import { headers } from "next/headers";
 import type { ObjectId } from "mongodb";
 import { getDb } from "@/lib/mongodb";
+import { naploData } from "@/lib/naplo";
 import { getSession } from "@/lib/session";
 import { findUserById } from "@/lib/users";
 
@@ -75,6 +76,11 @@ export async function recordActivity(event: ActivityEvent, extra: { target?: Act
   } catch (error) {
     console.error("Tevékenységnapló-hiba:", (error as Error).name);
   }
+  // Tükrözés a központi tevékenységnaplóba (Logok modul). Dokumentumtartalom ide sem kerül.
+  await naploData(event, `${ACTIVITY[event]}${extra.target?.name ? `: ${extra.target.name.slice(0, 200)}` : ""}`, {
+    ...(extra.target && { target: `${extra.target.type}${extra.target.id ? `:${extra.target.id}` : ""}` }),
+    ...extra.detail,
+  });
 }
 
 /** Külső szolgáltatóhoz küldött adat naplózása: melyik szolgáltató, milyen célra, mennyi szöveg. */

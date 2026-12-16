@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import type { NextRequest } from "next/server";
+import type { NextFetchEvent, NextRequest } from "next/server";
+import { naploRequest } from "@/lib/naplo";
 import { SESSION_COOKIE, validateSessionToken } from "@/lib/session";
 
 // Ezek az oldalak belépés nélkül (vagy köztes munkamenettel) is elérhetők; a jogosultságot maguk ellenőrzik.
@@ -7,7 +8,12 @@ const PUBLIC_PATHS = ["/login", "/regisztracio", "/ketfaktor"];
 // A jelszó-visszaállító link belépve és kilépve is megnyitható (az e-mailből érkezik).
 const RESET_PATH = "/jelszo-visszaallitas";
 
-export async function proxy(request: NextRequest) {
+export async function proxy(request: NextRequest, event: NextFetchEvent) {
+  // Központi tevékenységnapló (Logok modul): a fogadó végpont belépés nélkül is elérhető (a küldőt maga azonosítja),
+  // minden más módosító kérés és oldalletöltés pedig a válasz késleltetése nélkül naplózódik.
+  if (request.nextUrl.pathname === "/api/naplo") return NextResponse.next();
+  naploRequest(request, event);
+
   // A Vercel Cron nem rendelkezik munkamenettel; a végpont a CRON_SECRET-tel maga védi magát.
   if (request.nextUrl.pathname.startsWith("/api/cron/")) return NextResponse.next();
 

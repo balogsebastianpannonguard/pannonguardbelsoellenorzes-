@@ -2,6 +2,7 @@ import "server-only";
 import { headers } from "next/headers";
 import type { ObjectId } from "mongodb";
 import { getDb } from "@/lib/mongodb";
+import { naploAudit } from "@/lib/naplo";
 
 export type AuditEvent =
   | "register"
@@ -27,6 +28,8 @@ type AuditEntry = {
 const auditLog = async () => (await getDb()).collection<AuditEntry>("audit_log");
 
 export async function recordAudit(event: AuditEvent, email: string, userId?: ObjectId) {
+  // Tükrözés a központi tevékenységnaplóba (Logok modul); hibája nem akaszt meg semmit.
+  await naploAudit(event, { email, userId });
   try {
     const requestHeaders = await headers();
     await (await auditLog()).insertOne({
