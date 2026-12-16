@@ -10,7 +10,7 @@ export type Turn = { role: "user" | "assistant"; content: string; error?: boolea
 export type TabKey = "chat" | "stats" | "anomalies" | "docs" | "legal" | "ticket";
 
 // Hosszabb útvonal előbb, hogy a „/javaslatok/osszefoglalo” ne csak „/javaslatok”-ként legyen link.
-const ROUTES = ["/javaslatok/osszefoglalo", "/palyazatok", "/adatfeldolgozas", "/forditas", "/ellenori-adatok", "/hianyossagok", "/javaslatok", "/jogszabalyok", "/biztonsag"];
+const ROUTES = ["/javaslatok/osszefoglalo", "/elemzes", "/naptar", "/kereses", "/palyazatok", "/adatfeldolgozas", "/forditas", "/ellenori-adatok", "/hianyossagok", "/javaslatok", "/jogszabalyok", "/biztonsag"];
 
 const TONE: Record<BriefingItem["tone"], string> = {
   ok: "border-emerald-400/25 bg-emerald-400/8 text-emerald-100",

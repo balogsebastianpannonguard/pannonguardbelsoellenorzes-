@@ -6,6 +6,9 @@ import type { BriefingItem, Insights } from "@/lib/pajzs-types";
 /** Az asszisztens oldalai: a válaszokban csak ezekre hivatkozhat (a csevegőablak ezeket teszi kattinthatóvá). */
 export const ASSISTANT_PAGES = [
   { href: "/", label: "Áttekintés" },
+  { href: "/elemzes", label: "Kockázati térkép (területek, öregedés, felelősök terhelése, visszatérő hiányosságok)" },
+  { href: "/naptar", label: "Határidőnaptár (minden határidő egy helyen, .ics export)" },
+  { href: "/kereses", label: "Keresés mindenben (megállapítások, javaslatok, iratok, adatok; gyorsbillentyű: / )" },
   { href: "/palyazatok", label: "Pályázati anyagok" },
   { href: "/adatfeldolgozas", label: "Adatok és ábrák" },
   { href: "/forditas", label: "Fordítás" },
@@ -88,6 +91,8 @@ Részletes mutatók:
 ${details.length ? details.map((line) => `- ${line}`).join("\n") : "- Nincs elérhető adat."}
 
 ${AUDIT_FACTS}
+
+Okos eszközök: az Adatok és ábrák oldalon minden adatkészlethez „Ellenőri próbák” futnak (Benford-elemzés, ismétlődő tételek, kerek összegek, kiugró értékek, sorszámhézag, hétvégi/ünnepnapi dátumok, értékhatár alatti darabolás) és mintavétel (véletlen, szisztematikus, pénzegység-alapú); a megállapítás oldalán teljességi ellenőrzőlista, hasonló megállapítások és kapcsolódó iratok látszanak; az ellenőrzés oldalán egy kattintással ellenőrzési jelentés készül a szerkesztőbe; az új megállapítás űrlapján „Megfogalmazás-segéd” van.
 
 A panel fülei: Számok (megállapítások, pályázatok, javaslatok, munkaterületek), Teendő (lejárt határidők, hiányzó felelős, javaslat nélküli megállapítások, hibás ellenőri fájlok), Iratok (beérkező iratok, szkennelt PDF-ek és képek digitalizálása, több fájl egyszerre), Jog (a figyelt jogszabályok napi ellenőrzése). Ha a felhasználó ilyesmit kér, irányítsd a megfelelő fülre.
 

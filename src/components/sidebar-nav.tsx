@@ -3,13 +3,20 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { LayoutDashboard, ShieldCheck, type LucideIcon } from "lucide-react";
+import { CalendarDays, Flame, LayoutDashboard, ShieldCheck, type LucideIcon } from "lucide-react";
 import { MODULES } from "@/lib/modules";
 
 type NavGroup = { title: string; links: { href: string; label: string; icon: LucideIcon }[] };
 
 const GROUPS: NavGroup[] = [
-  { title: "Munka", links: [{ href: "/", label: "Áttekintés", icon: LayoutDashboard }] },
+  {
+    title: "Munka",
+    links: [
+      { href: "/", label: "Áttekintés", icon: LayoutDashboard },
+      { href: "/elemzes", label: "Kockázati térkép", icon: Flame },
+      { href: "/naptar", label: "Határidőnaptár", icon: CalendarDays },
+    ],
+  },
   {
     title: "Munkaterületek",
     links: MODULES.map(({ slug, label, icon }) => ({ href: `/${slug}`, label, icon })),

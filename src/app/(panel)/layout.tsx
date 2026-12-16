@@ -7,6 +7,7 @@ import { aiAvailable } from "@/lib/ai";
 import { askAssistant, assistantBriefing, assistantInsights, assistantLegalCheck, digitizeDocuments } from "@/lib/actions/assistant";
 import { myTickets, submitTicket } from "@/lib/actions/tickets";
 import { SidebarNav } from "@/components/sidebar-nav";
+import { QuickSearch, SearchLauncher } from "@/components/smart/quick-search";
 import { UserCard, UserCardSkeleton } from "@/components/user-card";
 import { WhatsNew } from "@/components/whats-new";
 
@@ -22,7 +23,10 @@ export default function PanelLayout({ children }: { children: ReactNode }) {
         <div className="border-b border-white/8 pb-5">
           <Brand />
         </div>
-        <div className="-mx-2 mt-6 min-h-0 flex-1 overflow-y-auto px-2 pb-4 [scrollbar-width:thin]">
+        <div className="mt-4">
+          <SearchLauncher />
+        </div>
+        <div className="-mx-2 mt-5 min-h-0 flex-1 overflow-y-auto px-2 pb-4 [scrollbar-width:thin]">
           <SidebarNav />
         </div>
 
@@ -42,9 +46,12 @@ export default function PanelLayout({ children }: { children: ReactNode }) {
         <header className="sticky top-0 z-10 border-b print:hidden border-white/8 bg-ink-900/80 backdrop-blur-xl lg:hidden">
           <div className="flex items-center justify-between gap-3 px-5 py-3">
             <Brand />
-            <Suspense fallback={<span className="pg-skeleton size-10 rounded-full" />}>
-              <UserCard compact />
-            </Suspense>
+            <span className="flex items-center gap-2">
+              <SearchLauncher compact />
+              <Suspense fallback={<span className="pg-skeleton size-10 rounded-full" />}>
+                <UserCard compact />
+              </Suspense>
+            </span>
           </div>
           <div className="px-3 pb-2">
             <SidebarNav compact />
@@ -52,6 +59,7 @@ export default function PanelLayout({ children }: { children: ReactNode }) {
         </header>
         <main className="mx-auto max-w-[78rem] px-5 py-8 pb-28 sm:px-8 lg:px-10 lg:py-10 lg:pb-28">{children}</main>
       </div>
+      <QuickSearch />
       <WhatsNew />
       <Pajzs
         aiOn={aiAvailable()}

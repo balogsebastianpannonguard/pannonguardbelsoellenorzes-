@@ -7,10 +7,11 @@ import { DatasetAnalysis } from "@/components/dataset-analysis";
 import { DatasetDelete } from "@/components/dataset-delete";
 import { DatasetExplorer } from "@/components/dataset-explorer";
 import { PageTitle } from "@/components/page-title";
+import { AuditTestsPanel } from "@/components/smart/audit-tests-panel";
 import { Panel, Pill, Skeleton, Stat, type Tone } from "@/components/ui";
 import { aiAvailable } from "@/lib/ai";
 import { datasets, profileColumns, type ColumnKind } from "@/lib/datasets";
-import { formatStamp } from "@/lib/dates";
+import { dayKey, formatStamp } from "@/lib/dates";
 import { requireUser, toObjectId } from "@/lib/session";
 import { ObjectId } from "mongodb";
 
@@ -66,6 +67,8 @@ async function Detail({ params }: { params: Promise<{ id: string }> }) {
         <Stat label="Számoszlop" value={profile.filter((column) => column.kind === "szám").length} icon={Sigma} tone="text-violet-bright" />
         <Stat label="Kitöltöttség" value={cells ? `${Math.round((filled / cells) * 100)}%` : "–"} icon={TextCursorInput} />
       </div>
+
+      <AuditTestsPanel datasetId={String(dataset._id)} datasetName={dataset.name} headers={dataset.headers} rows={dataset.rows} today={dayKey(new Date())} />
 
       <DatasetExplorer headers={dataset.headers} columns={columns} rows={dataset.rows} />
 

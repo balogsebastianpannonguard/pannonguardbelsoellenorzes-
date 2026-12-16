@@ -26,7 +26,8 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { Mascot } from "@/components/pajzs/mascot";
-import { Pill, type Tone } from "@/components/ui";
+import { FocusStrip } from "@/components/smart/focus-strip";
+import { Pill, Skeleton, type Tone } from "@/components/ui";
 import { formatShortDate, formatStamp, greeting } from "@/lib/dates";
 import { loadInsights } from "@/lib/insights";
 import { sizeLabel } from "@/lib/library";
@@ -504,6 +505,11 @@ async function Overview({ searchParams }: Pick<PageProps<"/">, "searchParams">) 
           )}
         </Glass>
       </div>
+
+      {/* Mai fókusz: legsürgősebb határidők és kockázati kép */}
+      <Suspense fallback={<Skeleton className="h-64" />}>
+        <FocusStrip />
+      </Suspense>
 
       {/* Munkaterületek */}
       <section>

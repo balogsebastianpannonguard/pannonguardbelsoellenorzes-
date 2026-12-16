@@ -2,12 +2,15 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { ArrowLeft, CircleAlert, Download, Eye, FileImage, FileSpreadsheet, FileText, Files, Info, ScanText, TriangleAlert, UploadCloud } from "lucide-react";
+import { ArrowLeft, CircleAlert, Download, Eye, FileImage, FileSignature, FileSpreadsheet, FileText, Files, Info, ScanText, TriangleAlert, UploadCloud } from "lucide-react";
 import { AuditDelete } from "@/components/audit-delete";
 import { AuditUpload } from "@/components/audit-upload";
 import { PageTitle } from "@/components/page-title";
+import { ReportButton } from "@/components/smart/report-button";
 import { Empty, Panel, Pill, Skeleton, Stat, buttonClass } from "@/components/ui";
+import { aiAvailable } from "@/lib/ai";
 import { auditFiles, audits, type IssueLevel } from "@/lib/audits";
+import { findings } from "@/lib/findings";
 import { deleteAudit, deleteAuditFile } from "@/lib/actions/audits";
 import { formatStamp } from "@/lib/dates";
 import { requireUser, toObjectId } from "@/lib/session";
@@ -44,6 +47,8 @@ async function Detail({ params }: { params: Promise<{ id: string }> }) {
   if (!audit) notFound();
   const files = await (await auditFiles()).find({ auditId: oid }, { projection: { text: 0 } }).sort({ uploadedAt: -1 }).toArray();
 
+  const findingCount = await (await findings()).countDocuments({ auditId: oid, status: { $nin: ["javasolt", "elvetett"] } });
+
   const count = (level: IssueLevel) => files.reduce((sum, file) => sum + file.issues.filter((issue) => issue.level === level).length, 0);
   const errors = count("error");
   const warnings = count("warning");
@@ -70,6 +75,10 @@ async function Detail({ params }: { params: Promise<{ id: string }> }) {
         <Stat label="Hiba" value={errors} icon={CircleAlert} tone={errors ? "text-red-300" : "text-white/70"} />
         <Stat label="Figyelmeztetés" value={warnings} icon={TriangleAlert} tone={warnings ? "text-amber-300" : "text-white/70"} />
       </div>
+
+      <Panel title="Ellenőrzési jelentés" icon={FileSignature}>
+        <ReportButton auditId={String(audit._id)} aiOn={aiAvailable()} findingCount={findingCount} />
+      </Panel>
 
       <Panel title="Fájlok feltöltése" icon={UploadCloud}>
         <AuditUpload auditId={String(audit._id)} />

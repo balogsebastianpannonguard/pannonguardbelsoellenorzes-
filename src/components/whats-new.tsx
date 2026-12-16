@@ -3,12 +3,22 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import type { LucideIcon } from "lucide-react";
-import { ArrowRight, BookMarked, Copy, Languages, MessagesSquare, ShieldCheck, Sparkles, WandSparkles, X } from "lucide-react";
+import { ArrowRight, BookMarked, CalendarDays, Copy, FileSignature, Flame, FlaskConical, Languages, MessagesSquare, Search, ShieldCheck, Sparkles, WandSparkles, X } from "lucide-react";
 
 /** A „Pajzs 0.1” újdonság-ablak: felhasználónként (böngészőnként) egyszer, és csak a kiadás utáni napokban jelenik meg. */
-const RELEASE = "pajzs-0.1";
-const SHOW_UNTIL = new Date("2026-11-26T23:59:59+01:00");
+const RELEASE = "pajzs-0.2";
+const SHOW_UNTIL = new Date("2027-01-31T23:59:59+01:00");
 const STORAGE_KEY = `pg-whats-new:${RELEASE}`;
+
+/** A 0.2-es kiadás újdonságai; alattuk a 0.1-es lista változatlanul megmarad. */
+const NEW_ITEMS: { icon: LucideIcon; title: string; text: string }[] = [
+  { icon: Search, title: "Keresés mindenben", text: "Nyomd meg a / billentyűt: megállapítások, javaslatok, iratok, adatok és jogszabályok egy helyről." },
+  { icon: FlaskConical, title: "Ellenőri próbák az adatokon", text: "Benford-elemzés, ismétlődő és kerek tételek, kiugró értékek, sorszámhézag, darabolás – és mintavétel." },
+  { icon: Flame, title: "Kockázati térkép", text: "Hőtérkép területenként, öregedés, felelősök terhelése és a visszatérő hiányosságok felismerése." },
+  { icon: CalendarDays, title: "Határidőnaptár", text: "Minden határidő egy naptárban, a saját naptáradba exportálhatóan." },
+  { icon: WandSparkles, title: "Megállapítás-segéd", text: "Teljességi ellenőrzőlista, hasonló megállapítások, kapcsolódó iratok és AI megfogalmazás-segéd." },
+  { icon: FileSignature, title: "Jelentés egy kattintással", text: "Az ellenőrzésből kész szerkezetű, szerkeszthető ellenőrzési jelentés készül." },
+];
 
 const ITEMS: { icon: LucideIcon; title: string; text: string }[] = [
   { icon: Languages, title: "Profi fordítás 7 nyelven", text: "Pontosabb, természetesebb szöveg, a formázás megtartásával – a szakszavak ellenőrzésével." },
@@ -99,15 +109,15 @@ export function WhatsNew() {
               <Sparkles size={13} aria-hidden /> Új verzió
             </p>
             <h2 id="whats-new-title" className="mt-3 font-display text-4xl font-bold tracking-tight sm:text-5xl">
-              <span className="pg-accent-text">Pajzs 0.1</span> kész lett!
+              <span className="pg-accent-text">Pajzs 0.2</span> kész lett!
             </h2>
             <p className="mx-auto mt-3 max-w-md text-sm text-white/60">
-              Megújult a fordítás és az AI-asszisztens. Íme, miben lett jobb a Belső ellenőrzés:
+              Okosabb lett a Belső ellenőrzés: minden eddigi funkció megmaradt, és ezek az újak érkeztek mellé:
             </p>
           </div>
 
           <ul className="relative grid gap-2.5 px-6 sm:grid-cols-2 sm:px-8">
-            {ITEMS.map((item, index) => (
+            {NEW_ITEMS.map((item, index) => (
               <li
                 key={item.title}
                 className="pg-wn-item flex gap-3 rounded-2xl border border-white/8 bg-white/[0.035] p-3.5 transition hover:border-mint/30 hover:bg-white/[0.06]"
@@ -124,16 +134,31 @@ export function WhatsNew() {
             ))}
           </ul>
 
+          <details className="relative mx-6 mt-4 rounded-2xl border border-white/8 bg-white/[0.02] px-4 py-3 sm:mx-8">
+            <summary className="cursor-pointer text-xs font-semibold tracking-[0.14em] text-white/50 uppercase hover:text-white/80">Korábban érkezett · Pajzs 0.1</summary>
+            <ul className="mt-3 grid gap-x-4 gap-y-2 sm:grid-cols-2">
+              {ITEMS.map((item) => (
+                <li key={item.title} className="flex gap-2.5 text-left">
+                  <item.icon size={15} aria-hidden className="mt-0.5 shrink-0 text-mint/80" />
+                  <span className="min-w-0">
+                    <span className="block text-xs font-semibold text-white/80">{item.title}</span>
+                    <span className="block text-[0.7rem] leading-relaxed text-white/45">{item.text}</span>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </details>
+
           <div className="relative flex flex-col-reverse items-stretch gap-2 px-6 pt-6 pb-7 sm:flex-row sm:items-center sm:justify-between sm:px-8">
             <button type="button" onClick={dismiss} className="h-11 rounded-xl px-4 text-sm font-medium text-white/60 transition hover:bg-white/6 hover:text-white">
               Később
             </button>
             <Link
-              href="/forditas"
+              href="/elemzes"
               onClick={dismiss}
               className="pg-button group inline-flex h-12 items-center justify-center gap-2 rounded-xl px-6 font-semibold"
             >
-              Kipróbálom a fordítást
+              Megnézem a kockázati térképet
               <ArrowRight size={18} aria-hidden className="transition group-hover:translate-x-1" />
             </Link>
           </div>

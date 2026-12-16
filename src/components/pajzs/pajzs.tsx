@@ -278,6 +278,19 @@ export function Pajzs({ api, aiOn, defaultOpen = false, defaultTab = "chat", def
     return () => window.removeEventListener(PAJZS_TICKET_EVENT, onTicket);
   });
 
+  // Más felületek (kereső, naptár) kérésére megnyitja a kért fület, pl. a digitalizált iratokat.
+  useEffect(() => {
+    const onOpen = (event: Event) => {
+      const wanted = (event as CustomEvent<{ tab?: string }>).detail?.tab;
+      const next = TABS.find((item) => item.key === wanted)?.key ?? "chat";
+      setBubble(null);
+      setOpen(true);
+      setTab(next);
+    };
+    window.addEventListener("pajzs:open", onOpen);
+    return () => window.removeEventListener("pajzs:open", onOpen);
+  });
+
   const activeIndex = TABS.findIndex((item) => item.key === tab);
   const waiting = insightsFailed ? (
     <div className="grid place-items-center gap-3 px-6 py-12 text-center text-sm">

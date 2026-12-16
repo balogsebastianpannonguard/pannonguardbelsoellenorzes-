@@ -13,7 +13,7 @@ export const STATUSES = {
 export type Status = keyof typeof STATUSES;
 export const STATUS_TONE = { javasolt: "info", nyitott: "warning", folyamatban: "info", lezart: "ok", elvetett: "muted" } as const;
 
-export const SOURCES = { kezi: "Kézi", ai: "AI-javaslat", fajl: "Fájl ellenőrzése" } as const;
+export const SOURCES = { kezi: "Kézi", ai: "AI-javaslat", fajl: "Fájl ellenőrzése", adat: "Adatpróba" } as const;
 export type Source = keyof typeof SOURCES;
 
 export const isSeverity = (value: string): value is Severity => Object.hasOwn(SEVERITIES, value);
